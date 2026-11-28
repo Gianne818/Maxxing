@@ -4,7 +4,29 @@ public sealed class SupabaseOptions
 {
     public string Url { get; set; } = string.Empty;
     public string PublishableKey { get; set; } = string.Empty;
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(Url) && !string.IsNullOrWhiteSpace(PublishableKey);
+
+    public string NormalizedUrl => NormalizeBaseUrl(Url);
+
+    public bool IsConfigured =>
+        !string.IsNullOrWhiteSpace(NormalizedUrl)
+        && !string.IsNullOrWhiteSpace(PublishableKey);
+
+    public static string NormalizeBaseUrl(string? rawUrl)
+    {
+        if (string.IsNullOrWhiteSpace(rawUrl))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = rawUrl.Trim().TrimEnd('/');
+        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
+        {
+            return uri.GetLeftPart(UriPartial.Authority);
+        }
+
+        return trimmed;
+    }
 }
 
 public sealed record DesignSpecimen(
