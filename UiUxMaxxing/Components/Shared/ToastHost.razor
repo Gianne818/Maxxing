@@ -1,0 +1,31 @@
+@inject ToastService Toasts
+@implements IDisposable
+
+<div class="toast-stack" aria-live="polite" aria-atomic="true">
+    @foreach (var item in Toasts.Messages)
+    {
+        <div class="toast-item" role="status">
+            <span>@item.Text</span>
+            <button type="button"
+                    aria-label="Dismiss notification"
+                    style="border: 0; background: transparent; cursor: pointer; padding: 2px; display: inline-flex;"
+                    @onclick="() => Toasts.Dismiss(item.Id)">
+                <Icon Name="x" Size="14" />
+            </button>
+        </div>
+    }
+</div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        Toasts.OnChange += HandleChange;
+    }
+
+    private void HandleChange() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Toasts.OnChange -= HandleChange;
+    }
+}

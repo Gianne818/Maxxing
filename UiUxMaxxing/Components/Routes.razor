@@ -1,0 +1,15 @@
+<Router AppAssembly="typeof(Program).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="routeData" DefaultLayout="typeof(Layout.MainLayout)" />
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <LayoutView Layout="typeof(Layout.MainLayout)">
+            <section style="padding: 96px var(--margin); max-width: 720px;">
+                <h1>Page not found</h1>
+                <p style="margin-top: 16px; color: var(--muted);">The route you asked for is not here yet.</p>
+                <a class="btn-ink" href="/" style="margin-top: 24px;">Back to gallery</a>
+            </section>
+        </LayoutView>
+    </NotFound>
+</Router>

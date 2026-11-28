@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+        try {
+            document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem("color-scheme") ?? "light dark";
+        } catch {}
+        document.documentElement.classList.add('js');
+    </script>
+    <base href="/" />
+    <ResourcePreloader />
+    <title>UI/UX Maxxing — Inspect real UI & remix it live</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=League+Spartan:wght@700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="@Assets["css/app.css"]" />
+    <ImportMap />
+    <HeadOutlet @rendermode="InteractiveServer" />
+</head>
+<body>
+    <Routes @rendermode="InteractiveServer" />
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script>
+        (() => {
+            if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            const mark = () => {
+                const els = document.querySelectorAll('[data-reveal]:not(.is-in), [data-reveal-single]:not(.is-in)');
+                if (!els.length || !('IntersectionObserver' in window)) return;
+                const io = new IntersectionObserver((entries) => {
+                    for (const e of entries) {
+                        if (e.isIntersecting) {
+                            e.target.classList.add('is-in');
+                            io.unobserve(e.target);
+                        }
+                    }
+                }, { rootMargin: '0px 0px -6% 0px', threshold: 0.04 });
+                els.forEach((el) => io.observe(el));
+            };
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mark);
+            else mark();
+        })();
+    </script>
+</body>
+</html>

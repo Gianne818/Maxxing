@@ -1,0 +1,390 @@
+import { animate, hover, inView, stagger } from "motion";
+import { toPng } from "html-to-image";
+
+const loadedFonts = new Set();
+let activeCleanups = [];
+let hoverCleanups = [];
+let crossfadeTimer = null;
+
+function prefersReducedMotion() {
+  return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function canHover() {
+  return window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+}
+
+export function loadGoogleFont(family, stylesheetUrl) {
+  if (!stylesheetUrl || loadedFonts.has(stylesheetUrl)) return;
+  loadedFonts.add(stylesheetUrl);
+
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = stylesheetUrl;
+  link.dataset.dynamicFont = family || "";
+  document.head.appendChild(link);
+}
+
+export async function copyToClipboard(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    await navigator.clipboard.writeText(text);
+    return true;
+  }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand("copy");
+  ta.remove();
+  return ok;
+}
+
+export function downloadTextFile(filename, content, mimeType = "text/html;charset=utf-8") {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function exportElementToPng(elementId, filename) {
+  const node = document.getElementById(elementId);
+  if (!node) return false;
+  const dataUrl = await toPng(node, { pixelRatio: 2, cacheBust: true });
+  const a = document.createElement("a");
+  a.href = dataUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  return true;
+}
+
+export function getResolvedColorScheme() {
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  const stored = (() => {
+    try {
+      return localStorage.getItem("color-scheme");
+    } catch {
+      return null;
+    }
+  })();
+  if (stored === "dark" || stored === "light") return stored;
+  if (meta && (meta.content === "dark" || meta.content === "light")) return meta.content;
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
+
+export function toggleColorScheme() {
+  const current = getResolvedColorScheme();
+  const target = current === "dark" ? "light" : "dark";
+  const systemIsDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const systemScheme = systemIsDark ? "dark" : "light";
+
+  const meta = document.querySelector('meta[name="color-scheme"]');
+  if (target === systemScheme) {
+    try {
+      localStorage.removeItem("color-scheme");
+    } catch {}
+    if (meta) meta.content = "light dark";
+  } else {
+    try {
+      localStorage.setItem("color-scheme", target);
+    } catch {}
+    if (meta) meta.content = target;
+  }
+  return target;
+}
+
+export function scrollToSection(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
+}
+
+export function playMotionDemo(element, demoKey, speed = 1) {
+  if (!element || prefersReducedMotion()) return;
+  const durScale = speed > 0 ? 1 / speed : 1;
+
+  if (demoKey === "spring-card-lift") {
+    animate(
+      element,
+      { transform: ["translateY(0px) scale(1)", "translateY(-8px) scale(1.06)", "translateY(0px) scale(1)"] },
+      { type: "spring", bounce: 0.25, duration: 0.45 * durScale }
+    );
+  } else if (demoKey === "shutter-clip") {
+    animate(
+      element,
+      { clipPath: ["inset(0 0 100% 0)", "inset(0 0 0% 0)"], opacity: [0.4, 1] },
+      { duration: 0.55 * durScale, ease: [0.76, 0, 0.24, 1] }
+    );
+  } else if (demoKey === "pill-tab-glide") {
+    animate(
+      element,
+      { transform: ["translateX(0px)", "translateX(56px)", "translateX(0px)"] },
+      { type: "spring", bounce: 0.18, duration: 0.6 * durScale }
+    );
+  } else {
+    animate(
+      element,
+      { transform: ["translateY(16px)", "translateY(0px)"], opacity: [0.2, 1] },
+      { duration: 0.35 * durScale, ease: [0.22, 1, 0.36, 1] }
+    );
+  }
+}
+
+export function initHoverIcons(scopeElement) {
+  if (prefersReducedMotion() || !canHover()) return;
+  const root = scopeElement || document;
+  const icons = root.querySelectorAll("svg[data-hover-icon]");
+
+  icons.forEach((svg) => {
+    if (svg.dataset.hoverBound === "1") return;
+    const trigger = svg.closest("button, a") || svg;
+    svg.dataset.hoverBound = "1";
+    const name = svg.dataset.hoverIcon;
+
+    const stop = hover(trigger, () => {
+      if (name === "arrow-right") {
+        const head = svg.querySelector('[data-part="head"]');
+        const shaft = svg.querySelector('[data-part="shaft"]');
+        if (head) animate(head, { x: 3 }, { type: "spring", bounce: 0.25, duration: 0.3 });
+        if (shaft) animate(shaft, { x: 2 }, { type: "spring", bounce: 0.25, duration: 0.3 });
+        return () => {
+          if (head) animate(head, { x: 0 }, { type: "spring", bounce: 0.15, duration: 0.25 });
+          if (shaft) animate(shaft, { x: 0 }, { type: "spring", bounce: 0.15, duration: 0.25 });
+        };
+      }
+
+      if (name === "sun") {
+        const rays = svg.querySelector('[data-part="rays"]');
+        const core = svg.querySelector('[data-part="core"]');
+        if (rays) animate(rays, { rotate: 45 }, { type: "spring", bounce: 0.2, duration: 0.38 });
+        if (core) animate(core, { scale: 1.1 }, { type: "spring", bounce: 0.2, duration: 0.3 });
+        return () => {
+          if (rays) animate(rays, { rotate: 0 }, { type: "spring", bounce: 0.15, duration: 0.3 });
+          if (core) animate(core, { scale: 1 }, { type: "spring", bounce: 0.15, duration: 0.25 });
+        };
+      }
+
+      if (name === "moon") {
+        const crescent = svg.querySelector('[data-part="crescent"]');
+        if (crescent) animate(crescent, { rotate: -14 }, { type: "spring", bounce: 0.25, duration: 0.35 });
+        return () => {
+          if (crescent) animate(crescent, { rotate: 0 }, { type: "spring", bounce: 0.15, duration: 0.28 });
+        };
+      }
+
+      if (name === "heart") {
+        const heart = svg.querySelector('[data-part="heart"]');
+        if (heart) animate(heart, { scale: [1, 1.2, 1] }, { duration: 0.42, ease: [0.22, 1, 0.36, 1] });
+        return undefined;
+      }
+
+      if (name === "download") {
+        const arrow = svg.querySelector('[data-part="arrow"]');
+        if (arrow) animate(arrow, { y: 2.5 }, { type: "spring", bounce: 0.25, duration: 0.3 });
+        return () => {
+          if (arrow) animate(arrow, { y: 0 }, { type: "spring", bounce: 0.15, duration: 0.25 });
+        };
+      }
+
+      if (name === "copy") {
+        const front = svg.querySelector('[data-part="front"]');
+        if (front) animate(front, { x: 1.5, y: -1.5 }, { type: "spring", bounce: 0.2, duration: 0.3 });
+        return () => {
+          if (front) animate(front, { x: 0, y: 0 }, { type: "spring", bounce: 0.15, duration: 0.25 });
+        };
+      }
+
+      if (name === "rotate-ccw") {
+        const arc = svg.querySelector('[data-part="arc"]');
+        if (arc) animate(arc, { rotate: -48 }, { type: "spring", bounce: 0.22, duration: 0.36 });
+        return () => {
+          if (arc) animate(arc, { rotate: 0 }, { type: "spring", bounce: 0.15, duration: 0.28 });
+        };
+      }
+
+      if (name === "external-link") {
+        const arrow = svg.querySelector('[data-part="arrow"]');
+        if (arrow) animate(arrow, { x: 2, y: -2 }, { type: "spring", bounce: 0.25, duration: 0.3 });
+        return () => {
+          if (arrow) animate(arrow, { x: 0, y: 0 }, { type: "spring", bounce: 0.15, duration: 0.25 });
+        };
+      }
+
+      if (name === "play" || name === "pause") {
+        const part = svg.querySelector('[data-part]');
+        if (part) animate(part, { scale: 1.12 }, { type: "spring", bounce: 0.2, duration: 0.25 });
+        return () => {
+          if (part) animate(part, { scale: 1 }, { type: "spring", bounce: 0.15, duration: 0.2 });
+        };
+      }
+
+      return undefined;
+    });
+
+    hoverCleanups.push(() => {
+      try {
+        stop();
+        delete svg.dataset.hoverBound;
+      } catch {}
+    });
+  });
+}
+
+export function initLandingMotion(rootElement, dotNetRef) {
+  disposeLandingMotion();
+  if (!rootElement) return;
+
+  initHoverIcons(rootElement);
+
+  const syncStorage = (e) => {
+    if (e.key === "color-scheme") {
+      const meta = document.querySelector('meta[name="color-scheme"]');
+      if (meta) meta.content = e.newValue ?? "light dark";
+    }
+  };
+  window.addEventListener("storage", syncStorage);
+  activeCleanups.push(() => window.removeEventListener("storage", syncStorage));
+
+  // Scroll-spy for the sticky "How the workbench flows" left rail (works even under reduced motion)
+  const stageIds = ["flow-filter", "flow-type", "flow-export"];
+  const stageEls = stageIds.map((id) => rootElement.querySelector(`#${id}`)).filter(Boolean);
+  const navBtns = [...rootElement.querySelectorAll(".workflow-nav__btn[data-stage-target]")];
+  if (stageEls.length && navBtns.length) {
+    let lastActiveId = null;
+    let rafId = 0;
+
+    const updateFlowSpy = () => {
+      rafId = 0;
+      const anchorY = window.innerHeight * 0.38;
+      let nextId = stageEls[0].id;
+
+      for (const el of stageEls) {
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= anchorY) {
+          nextId = el.id;
+        }
+      }
+
+      const lastStage = stageEls[stageEls.length - 1];
+      if (lastStage) {
+        const lastRect = lastStage.getBoundingClientRect();
+        if (lastRect.bottom <= window.innerHeight * 0.92 && lastRect.top < window.innerHeight * 0.52) {
+          nextId = lastStage.id;
+        }
+      }
+
+      if (nextId !== lastActiveId) {
+        lastActiveId = nextId;
+        for (const btn of navBtns) {
+          btn.classList.toggle("is-active", btn.dataset.stageTarget === nextId);
+        }
+        if (dotNetRef) {
+          dotNetRef.invokeMethodAsync("SetActiveFlowStageFromJs", nextId).catch(() => {});
+        }
+      }
+    };
+
+    const onScrollOrResize = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(updateFlowSpy);
+    };
+
+    window.addEventListener("scroll", onScrollOrResize, { passive: true });
+    window.addEventListener("resize", onScrollOrResize, { passive: true });
+    updateFlowSpy();
+
+    activeCleanups.push(() => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScrollOrResize);
+      window.removeEventListener("resize", onScrollOrResize);
+    });
+  }
+
+  if (prefersReducedMotion()) return;
+
+  // 1. Hero shaped stage calm entry
+  const stage = rootElement.querySelector("[data-hero-stage]");
+  if (stage) {
+    const anim = animate(
+      stage,
+      { opacity: [0.85, 1], transform: ["translateY(20px)", "translateY(0px)"] },
+      { duration: 0.72, ease: [0.16, 1, 0.3, 1] }
+    );
+    activeCleanups.push(() => anim.stop());
+  }
+
+  // 2. Staggered section & fragment reveals via Motion inView + CSS .is-in fallback
+  const revealEls = [...rootElement.querySelectorAll("[data-reveal], [data-reveal-single]")];
+  if ("IntersectionObserver" in window && revealEls.length) {
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          entry.target.classList.add("is-in");
+          io.unobserve(entry.target);
+        }
+      },
+      { rootMargin: "0px 0px -8% 0px", threshold: 0.05 }
+    );
+    revealEls.forEach((el) => io.observe(el));
+    activeCleanups.push(() => io.disconnect());
+  } else {
+    revealEls.forEach((el) => el.classList.add("is-in"));
+  }
+
+  const groups = rootElement.querySelectorAll("[data-reveal-group]");
+  groups.forEach((group) => {
+    const items = [...group.querySelectorAll("[data-reveal]")];
+    if (!items.length) return;
+
+    const stopInView = inView(
+      group,
+      () => {
+        animate(
+          items,
+          { opacity: [0.001, 1], transform: ["translateY(22px)", "translateY(0px)"] },
+          {
+            duration: 0.64,
+            delay: stagger(0.065),
+            ease: [0.22, 1, 0.36, 1]
+          }
+        );
+      },
+      { amount: 0.08 }
+    );
+    activeCleanups.push(stopInView);
+  });
+
+  // 4. Hero slow-crossfade timer (pauses when tab hidden)
+  crossfadeTimer = window.setInterval(() => {
+    if (document.hidden || !dotNetRef) return;
+    dotNetRef.invokeMethodAsync("AdvanceCrossfadeFromJs").catch(() => {});
+  }, 5600);
+}
+
+export function disposeLandingMotion() {
+  if (crossfadeTimer !== null) {
+    clearInterval(crossfadeTimer);
+    crossfadeTimer = null;
+  }
+  for (const fn of activeCleanups) {
+    try {
+      fn();
+    } catch {}
+  }
+  activeCleanups = [];
+  for (const fn of hoverCleanups) {
+    try {
+      fn();
+    } catch {}
+  }
+  hoverCleanups = [];
+}

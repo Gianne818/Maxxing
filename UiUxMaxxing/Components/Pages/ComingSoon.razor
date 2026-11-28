@@ -1,0 +1,54 @@
+@page "/designs"
+@page "/fonts"
+@page "/animations"
+@page "/palettes"
+@page "/editor"
+@page "/resources"
+@page "/dashboard"
+@page "/auth"
+@inject NavigationManager Nav
+
+<PageTitle>@SectionTitle — UI/UX Maxxing</PageTitle>
+
+<section style="padding: clamp(48px, 8vw, 112px) var(--margin); max-width: 780px;">
+    <h1>@SectionTitle</h1>
+    <p style="margin-top: 20px; font-size: var(--step-lead); color: var(--muted); line-height: 1.45;">
+        @SectionSummary
+    </p>
+    <div style="margin-top: 32px; display: flex; flex-wrap: wrap; gap: 12px;">
+        <a class="btn-primary" href="/#workbench">
+            <span>Try it on the landing workbench</span>
+            <Icon Name="arrow-right" Size="16" />
+        </a>
+        <a class="btn-ghost" href="/">Back to landing page</a>
+    </div>
+</section>
+
+@code {
+    private string CurrentPath => "/" + Nav.ToBaseRelativePath(Nav.Uri).TrimEnd('/').ToLowerInvariant();
+
+    private string SectionTitle => CurrentPath switch
+    {
+        "/designs" => "Collection of Designs",
+        "/fonts" => "Collection of Fonts",
+        "/animations" => "Collection of Animation",
+        "/palettes" => "Color Palettes",
+        "/editor" => "Design Generator & Editor",
+        "/resources" => "Good Design Websites",
+        "/dashboard" => "Personal Dashboard",
+        "/auth" => "Sign in to UI/UX Maxxing",
+        _ => "UI/UX Maxxing"
+    };
+
+    private string SectionSummary => CurrentPath switch
+    {
+        "/designs" => "Full browsable catalog sorted by color, theme, mobile/website platform, screen type, and weekly drops arrives in the catalog phase. Test live templates on the landing workbench right now.",
+        "/fonts" => "Full 16-font library with adjustable sample writing, weight previews, and one-click Editor transfer arrives in the catalog phase.",
+        "/animations" => "Interactive Web and App motion showcase with 0.5x/1x playback and copyable CSS snippets arrives in the catalog phase.",
+        "/palettes" => "Mood-filtered color palettes with WCAG contrast checks and live card previews arrive in the catalog phase.",
+        "/editor" => "Full multi-tab Design Generator with Supabase saved designs arrives in the editor phase. The live workbench is ready on the landing page.",
+        "/dashboard" => "Favorites, custom collections, and reference picture uploads backed by Supabase Storage arrive in the dashboard phase.",
+        "/auth" => "Supabase Email/Password authentication and role-based Admin Studio arrive in the auth phase.",
+        _ => "Curated design sites and resources."
+    };
+}

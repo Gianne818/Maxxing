@@ -1,0 +1,18 @@
+{
+  "name": "maxxing",
+  "private": true,
+  "scripts": {
+    "build:css": "tailwindcss -i ./UiUxMaxxing/Styles/app.css -o ./UiUxMaxxing/wwwroot/css/app.css --minify",
+    "build:js": "esbuild ./UiUxMaxxing/Client/maxxing.js --bundle --format=esm --minify --outfile=./UiUxMaxxing/wwwroot/js/maxxing.bundle.js",
+    "build": "npm run build:css && npm run build:js"
+  },
+  "dependencies": {
+    "html-to-image": "^1.11.13",
+    "motion": "^14.14.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.1.0",
+    "esbuild": "^0.25.0",
+    "tailwindcss": "^4.1.0"
+  }
+}

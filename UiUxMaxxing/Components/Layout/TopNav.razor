@@ -1,0 +1,81 @@
+@inject IJSRuntime JS
+
+<header class="site-nav" @ref="_navRef">
+    <a class="site-wordmark" href="/" aria-label="UI/UX Maxxing home">
+        <span class="wordmark-mark" aria-hidden="true"></span>
+        <span>UI/UX Maxxing</span>
+    </a>
+
+    <nav class="site-nav__links" aria-label="Primary navigation">
+        <a class="nav-link" href="/designs">Designs</a>
+        <a class="nav-link" href="/fonts">Fonts</a>
+        <a class="nav-link" href="/animations">Animations</a>
+        <a class="nav-link" href="/palettes">Palettes</a>
+        <a class="nav-link" href="/editor">Editor</a>
+    </nav>
+
+    <div class="site-nav__actions">
+        <button type="button"
+                class="theme-toggle"
+                @onclick="ToggleThemeAsync"
+                aria-label="Toggle color theme">
+            <span class="theme-toggle__to-dark">
+                <Icon Name="moon" Size="15" />
+                <span>Dark</span>
+            </span>
+            <span class="theme-toggle__to-light">
+                <Icon Name="sun" Size="15" />
+                <span>Light</span>
+            </span>
+        </button>
+
+        <a class="nav-link" href="/auth" style="font-size: 0.9375rem; font-weight: 500;">Sign in</a>
+
+        <button type="button"
+                class="mobile-menu-btn"
+                aria-label="@(_menuOpen ? "Close menu" : "Open menu")"
+                aria-expanded="@_menuOpen"
+                @onclick="() => _menuOpen = !_menuOpen">
+            <Icon Name="@(_menuOpen ? "x" : "menu")" Size="18" />
+        </button>
+    </div>
+</header>
+
+@if (_menuOpen)
+{
+    <nav class="mobile-drawer" aria-label="Mobile navigation">
+        <a href="/designs" @onclick="CloseMenu">Designs</a>
+        <a href="/fonts" @onclick="CloseMenu">Fonts</a>
+        <a href="/animations" @onclick="CloseMenu">Animations</a>
+        <a href="/palettes" @onclick="CloseMenu">Palettes</a>
+        <a href="/editor" @onclick="CloseMenu">Editor</a>
+        <a href="/dashboard" @onclick="CloseMenu">Dashboard</a>
+    </nav>
+}
+
+@code {
+    private bool _menuOpen;
+    private ElementReference _navRef;
+    private IJSObjectReference? _module;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
+                await _module.InvokeVoidAsync("initHoverIcons", _navRef);
+            }
+            catch (JSDisconnectedException) { }
+        }
+    }
+
+    private async Task ToggleThemeAsync()
+    {
+        _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
+        await _module.InvokeAsync<string>("toggleColorScheme");
+    }
+
+    private void CloseMenu() => _menuOpen = false;
+}

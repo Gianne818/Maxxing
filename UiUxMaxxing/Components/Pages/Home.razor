@@ -1,0 +1,880 @@
+@page "/"
+@inject LandingSpecimenService Specimens
+@inject ToastService Toasts
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<PageTitle>UI/UX Maxxing — Inspect real UI & remix it live</PageTitle>
+
+<div @ref="_pageRoot">
+
+    <!-- ══ HERO: Fragment on a shaped stage ══════════════════════════════════ -->
+    <section class="hero-stage-section">
+        <div class="hero-copy-col">
+            <h1 class="hero-headline lines">
+                <span class="line"><span data-line style="--i:0">Study real UI.</span></span>
+                <span class="line"><span data-line style="--i:1">Remix it live.</span></span>
+            </h1>
+
+            <p class="hero-sub" data-load style="--d:320ms">
+                Browse web and mobile screens, sample live Google Fonts, replay motion demos, and export matching color tokens.
+            </p>
+
+            <div class="hero-actions" data-load style="--d:420ms">
+                <button type="button" class="btn-ink" @onclick="ScrollToWorkbenchAsync">
+                    <span>Open live remix</span>
+                    <Icon Name="arrow-right" Size="16" />
+                </button>
+                <a class="nav-link" href="/designs" style="font-weight: 600;">Browse designs</a>
+            </div>
+        </div>
+
+        <div class="hero-shaped-stage" data-hero-stage>
+            <div data-ui data-scheme="@_heroPalette.ThemeMode"
+                 style="background-color: @_heroPalette.BgHex; color: @_heroPalette.TextHex; accent-color: @_heroPalette.AccentHex;">
+
+                <div class="ui-topbar" style="flex-wrap: wrap;">
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        @foreach (var font in Specimens.Fonts.Take(3))
+                        {
+                            <button type="button"
+                                    class="ui-pill @(font.Key == _heroFontKey ? "is-active" : "")"
+                                    @onclick="() => SelectHeroFontAsync(font)">
+                                @font.Name
+                            </button>
+                        }
+                    </div>
+
+                    <div style="display: flex; align-items: center; gap: 6px;">
+                        @foreach (var pal in Specimens.Palettes.Take(3))
+                        {
+                            <button type="button"
+                                    class="ui-pill @(pal.Key == _heroPaletteKey ? "is-active" : "")"
+                                    aria-label="Preview @pal.Name palette"
+                                    @onclick="() => _heroPaletteKey = pal.Key">
+                                <span style="display: inline-block; width: 10px; height: 10px; border-radius: 999px; background-color: @pal.AccentHex;"></span>
+                                <span>@pal.Mood</span>
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                <div style="margin-top: 16px;">
+                    <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                        <h2 style="font-family: @_heroFont.FamilyCss; font-size: clamp(1.5rem, 2.4vw, 2rem); line-height: 1.05; letter-spacing: -0.025em; color: @_heroPalette.TextHex;">
+                            Atelier Design Specimen
+                        </h2>
+                        <button type="button"
+                                class="ui-pill"
+                                @onclick="ToggleCrossfadePlay"
+                                aria-label="@(_crossfadePaused ? "Play specimen rotation" : "Pause specimen rotation")">
+                            <Icon Name="@(_crossfadePaused ? "play" : "pause")" Size="13" />
+                            <span>@(_crossfadePaused ? "Play" : "Pause")</span>
+                        </button>
+                    </div>
+
+                    <div class="crossfade-frame" style="margin-top: 14px;">
+                        @for (var i = 0; i < _heroImages.Length; i++)
+                        {
+                            var img = _heroImages[i];
+                            <img src="@img.Src"
+                                 alt="@img.Alt"
+                                 width="1200"
+                                 height="800"
+                                 fetchpriority="@(i == 0 ? "high" : null)"
+                                 class="@(i == _crossfadeIndex ? "is-current" : "")" />
+                        }
+                    </div>
+
+                    <div style="margin-top: 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13px; color: @_heroPalette.MutedHex; flex-wrap: wrap;">
+                        <span>Font: <strong style="color: @_heroPalette.TextHex;">@_heroFont.Name</strong></span>
+                        <span>Palette: <strong style="color: @_heroPalette.TextHex;">@_heroPalette.Name</strong></span>
+                        <span>Contrast: <strong style="color: @_heroPalette.TextHex;">@_heroPalette.ContrastRatioLabel</strong></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ══ SECTION 1: Input half, output half (Live Workbench) ═══════════════ -->
+    <section id="workbench" class="workbench-split" data-reveal-group>
+        <div class="workbench-left">
+            <div class="workbench-controls" data-reveal>
+                <div>
+                    <span class="ctrl-label">Design template</span>
+                    <div class="ctrl-row">
+                        @foreach (var design in Specimens.Designs)
+                        {
+                            <button type="button"
+                                    class="ctrl-chip @(design.Key == _workbench.DesignKey ? "is-selected" : "")"
+                                    @onclick="() => SelectWorkbenchDesignAsync(design)">
+                                @design.Title
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                <div>
+                    <span class="ctrl-label">Font family</span>
+                    <div class="ctrl-row">
+                        @foreach (var font in Specimens.Fonts)
+                        {
+                            <button type="button"
+                                    class="ctrl-chip @(font.Key == _workbench.FontKey ? "is-selected" : "")"
+                                    @onclick="() => SelectWorkbenchFontAsync(font)">
+                                @font.Name
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                <div>
+                    <span class="ctrl-label">Color palette</span>
+                    <div class="ctrl-row">
+                        @foreach (var pal in Specimens.Palettes)
+                        {
+                            <button type="button"
+                                    class="palette-chip @(pal.Key == _workbench.PaletteKey ? "is-selected" : "")"
+                                    @onclick="() => _workbench.PaletteKey = pal.Key">
+                                <span class="swatch-dots" aria-hidden="true">
+                                    <span class="swatch-dot" style="background-color: @pal.BgHex;"></span>
+                                    <span class="swatch-dot" style="background-color: @pal.PrimaryHex;"></span>
+                                    <span class="swatch-dot" style="background-color: @pal.AccentHex;"></span>
+                                </span>
+                                <span>@pal.Name</span>
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                <div>
+                    <label class="ctrl-label" for="wb-headline">Edit headline live</label>
+                    <input id="wb-headline"
+                           class="workbench-input"
+                           type="text"
+                           maxlength="64"
+                           @bind="_workbench.Headline"
+                           @bind:event="oninput" />
+                </div>
+
+                <div>
+                    <span class="ctrl-label">Corners</span>
+                    <div class="ctrl-row">
+                        @foreach (var r in new[] { 0, 4, 12 })
+                        {
+                            <button type="button"
+                                    class="ctrl-chip @(_workbench.RadiusPx == r ? "is-selected" : "")"
+                                    @onclick="() => _workbench.RadiusPx = r">
+                                @(r)px
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <h2 class="split-edge-heading" data-reveal>Pick &amp; edit</h2>
+        </div>
+
+        <div class="workbench-right">
+            <div data-reveal style="display: flex; flex-direction: column; gap: 18px;">
+                <LandingWorkbenchPreview Id="workbench-export-target"
+                                         State="_workbench"
+                                         Design="_activeDesign"
+                                         Font="_activeFont"
+                                         Palette="_activePalette" />
+
+                <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+                    <button type="button" class="btn-ink" @onclick="CopyWorkbenchCssAsync">
+                        <Icon Name="copy" Size="15" />
+                        <span>Copy CSS tokens</span>
+                    </button>
+                    <button type="button" class="btn-primary" @onclick="DownloadWorkbenchHtmlAsync">
+                        <Icon Name="download" Size="15" />
+                        <span>Download HTML</span>
+                    </button>
+                    <button type="button" class="btn-ghost" @onclick="ExportWorkbenchPngAsync">
+                        <Icon Name="download" Size="15" />
+                        <span>Export PNG</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="split-edge-heading split-edge-heading--right" data-reveal>watch it shift</div>
+        </div>
+    </section>
+
+    <!-- ══ SECTION 2: Sentences with switches ════════════════════════════════ -->
+    <section class="switch-bands" aria-label="Platform capabilities" data-reveal-group>
+        @foreach (var cap in Specimens.CapabilitySwitches)
+        {
+            var isOn = _switchStates[cap.Key];
+            var isDarkBand = isOn && !string.Equals(cap.ActiveInkHex, "#181715", StringComparison.OrdinalIgnoreCase);
+            var bandStyle = isOn
+                ? $"background-color: {cap.ActiveBgHex}; color: {cap.ActiveInkHex};"
+                : string.Empty;
+
+            <div class="switch-band" data-band-tone="@(isDarkBand ? "dark" : "light")" style="@bandStyle" data-reveal>
+                <div class="switch-band__inner">
+                    <div class="switch-band__copy">
+                        <h2 class="switch-band__title">@cap.Sentence</h2>
+                        @if (isOn)
+                        {
+                            <p class="switch-band__consequence">@cap.Consequence</p>
+                        }
+                    </div>
+                    <div class="switch-band__control">
+                        <button type="button"
+                                data-ui
+                                class="ui-switch"
+                                role="switch"
+                                aria-checked="@(isOn ? "true" : "false")"
+                                aria-label="@cap.Sentence"
+                                @onclick="() => ToggleCapability(cap.Key)">
+                            <span class="ui-switch__thumb" aria-hidden="true"></span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+    </section>
+
+    <!-- ══ SECTION 3: Sticky Editorial Rail + Interactive Stage Stack ════════ -->
+    <section class="workflow-section" data-reveal-group>
+        <div class="workflow-rail" data-reveal>
+            <h2 class="workflow-heading">How the workbench flows</h2>
+            <p class="workflow-rail__lead">
+                Narrow down a screen, test live Google Fonts and motion curves, then export clean CSS tokens or save reference boards.
+            </p>
+            <nav class="workflow-nav" aria-label="Workbench workflow steps">
+                <button type="button"
+                        data-stage-target="flow-filter"
+                        class="workflow-nav__btn @(_activeFlowStage == "flow-filter" ? "is-active" : "")"
+                        @onclick='() => ScrollToFlowStageAsync("flow-filter")'>
+                    Filter screens
+                </button>
+                <button type="button"
+                        data-stage-target="flow-type"
+                        class="workflow-nav__btn @(_activeFlowStage == "flow-type" ? "is-active" : "")"
+                        @onclick='() => ScrollToFlowStageAsync("flow-type")'>
+                    Type &amp; motion
+                </button>
+                <button type="button"
+                        data-stage-target="flow-export"
+                        class="workflow-nav__btn @(_activeFlowStage == "flow-export" ? "is-active" : "")"
+                        @onclick='() => ScrollToFlowStageAsync("flow-export")'>
+                    Tokens &amp; boards
+                </button>
+            </nav>
+        </div>
+
+        <div class="workflow-stages">
+            <!-- Stage 1: Filter screens -->
+            <div id="flow-filter" class="workflow-stage" data-reveal>
+                <div class="workflow-stage__head">
+                    <h3 class="workflow-stage__title">Filter screens by platform</h3>
+                    <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                        @foreach (var p in new[] { "All", "Website", "Mobile" })
+                        {
+                            <button type="button"
+                                    class="btn-ghost"
+                                    style="padding: 8px 14px; @(p == _filterPlatform ? "background-color: var(--ink); color: var(--bg);" : "background-color: var(--bg);")"
+                                    @onclick="() => _filterPlatform = p">
+                                @p
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                @{
+                    var matched = Specimens.Designs.FirstOrDefault(d => _filterPlatform == "All" || d.Platform == _filterPlatform) ?? Specimens.Designs[0];
+                    var matchedPal = Specimens.GetPalette(matched.DefaultPaletteKey);
+                    var matchedFont = Specimens.GetFont(matched.DefaultFontKey);
+                }
+                <div data-ui data-scheme="@matchedPal.ThemeMode"
+                     style="background-color: @matchedPal.BgHex; color: @matchedPal.TextHex; accent-color: @matchedPal.AccentHex;">
+                    <div class="ui-topbar" style="flex-wrap: wrap;">
+                        <span style="font-weight: 600;">@matched.Title</span>
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <span style="color: @matchedPal.MutedHex;">@matched.Platform · @matched.ScreenType</span>
+                            <button type="button"
+                                    class="ui-pill"
+                                    aria-label="@(_favoritedDesign ? "Remove from favorites" : "Add to favorites")"
+                                    @onclick="ToggleDesignFavorite">
+                                <Icon Name="heart" Size="14" Filled="_favoritedDesign" />
+                                <span>@(_favoritedDesign ? "Saved" : "Save")</span>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="flow-filter-body">
+                        <div>
+                            <div style="font-family: @matchedFont.FamilyCss; font-size: 24px; font-weight: 700; line-height: 1.08;">@matched.DefaultBrand</div>
+                            <p style="margin-top: 6px; font-size: 14px; color: @matchedPal.MutedHex;">
+                                @matched.DefaultHeadline
+                            </p>
+                            <div style="margin-top: 10px; font-size: 14px; color: @matchedPal.MutedHex;">
+                                Fonts: @matchedFont.Name &amp; Figtree · Drop @matched.DropWeek
+                            </div>
+                            <button type="button" class="ui-pill is-active" style="margin-top: 14px;" @onclick="() => LoadIntoWorkbenchAsync(matched)">
+                                Load in workbench
+                            </button>
+                        </div>
+                        <div style="overflow: clip; border-radius: 6px;">
+                            <img src="@matched.ImagePath"
+                                 alt="@matched.ImageAlt"
+                                 width="1200"
+                                 height="800"
+                                 loading="lazy"
+                                 style="display: block; width: 100%; height: 132px; object-fit: cover;" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Stage 2: Sample writing + Motion lab -->
+            <div id="flow-type" class="workflow-stage" data-reveal>
+                <div class="workflow-stage__head">
+                    <h3 class="workflow-stage__title">Test sample writing &amp; motion</h3>
+                </div>
+
+                <div class="workflow-stage__split">
+                    <div style="display: flex; flex-direction: column; gap: 12px;">
+                        <div>
+                            <label class="ctrl-label" for="sample-writing-field" style="color: var(--ink);">Sample writing</label>
+                            <input id="sample-writing-field"
+                                   class="sample-writing-input"
+                                   type="text"
+                                   maxlength="72"
+                                   @bind="_sampleWriting"
+                                   @bind:event="oninput" />
+                        </div>
+
+                        <div data-ui data-scheme="light" style="background-color: #ffffff; color: #181715; flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 12px;">
+                            <div style="font-family: @_activeFont.FamilyCss; font-size: 24px; line-height: 1.15; letter-spacing: -0.02em;">
+                                @_sampleWriting
+                            </div>
+                            <div style="font-size: 14px; color: #43423d;">
+                                Active face: <strong style="color: #181715;">@_activeFont.Name</strong> (@_activeFont.WeightsLabel)
+                            </div>
+                        </div>
+                    </div>
+
+                    <div data-ui data-scheme="light" style="background-color: #ffffff; color: #181715; display: flex; flex-direction: column; justify-content: space-between; gap: 14px;">
+                        <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                            @for (var idx = 0; idx < Specimens.Animations.Count; idx++)
+                            {
+                                var i = idx;
+                                var anim = Specimens.Animations[i];
+                                <button type="button"
+                                        class="ui-pill @(_motionIndex % Specimens.Animations.Count == i ? "is-active" : "")"
+                                        @onclick="() => SelectMotionSampleAsync(i)">
+                                    @anim.Title
+                                </button>
+                            }
+                        </div>
+
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <div @ref="_motionDemoEl" class="motion-demo-box" aria-hidden="true">M</div>
+                            <div>
+                                <div style="font-weight: 600; font-size: 14px;">@_activeMotion.Title</div>
+                                <div style="font-size: 14px; color: #43423d;">@_activeMotion.Platform · @_activeMotion.Description</div>
+                            </div>
+                        </div>
+
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <button type="button" class="ui-pill" @onclick="() => _motionSpeed = _motionSpeed == 1.0 ? 0.5 : 1.0">
+                                @(_motionSpeed == 1.0 ? "1x speed" : "0.5x slow")
+                            </button>
+                            <button type="button" class="ui-pill is-active" @onclick="ReplayMotionDemoAsync">
+                                <Icon Name="rotate-ccw" Size="13" />
+                                <span>Replay</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Stage 3: Generated CSS tokens + Imported reference picture -->
+            <div id="flow-export" class="workflow-stage" data-reveal>
+                <div class="workflow-stage__head">
+                    <h3 class="workflow-stage__title">Copy CSS tokens or save boards</h3>
+                </div>
+
+                <div class="workflow-stage__split">
+                    <div style="overflow: clip; border-radius: var(--radius-ui); display: flex; flex-direction: column;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; background-color: var(--field-1); color: var(--field-1-ink);">
+                            <span style="font-size: 14px; font-weight: 600;">Generated CSS tokens</span>
+                            <button type="button" class="btn-primary" style="padding: 6px 12px; font-size: 14px;" @onclick="CopyWorkbenchCssAsync">
+                                <Icon Name="copy" Size="13" />
+                                <span>Copy</span>
+                            </button>
+                        </div>
+                        <pre class="code-panel" style="border-radius: 0; flex: 1;"><code>@Specimens.BuildCssTokensSnippet(_workbench)</code></pre>
+                    </div>
+
+                    <div data-ui data-scheme="light" style="background-color: #ffffff; color: #181715; display: flex; flex-direction: column; justify-content: space-between; gap: 12px;">
+                        <div class="ui-topbar" style="flex-wrap: wrap;">
+                            <span style="font-weight: 600;">Dashboard Favorites</span>
+                            <span style="font-size: 14px; color: #43423d;">3 boards · 12 items</span>
+                        </div>
+                        <div style="overflow: clip; border-radius: 6px;">
+                            <img src="images/arch-855.jpg"
+                                 alt="Small figure walking past a bright yellow architectural wall"
+                                 width="1200"
+                                 height="800"
+                                 loading="lazy"
+                                 style="display: block; width: 100%; height: 132px; object-fit: cover;" />
+                        </div>
+                        <div>
+                            <div style="font-weight: 600; font-size: 14px;">Imported design picture</div>
+                            <p style="margin-top: 2px; font-size: 14px; color: #43423d;">
+                                Auto-extracted swatches ready to click and copy.
+                            </p>
+                            <div style="margin-top: 10px; display: flex; gap: 6px;">
+                                @foreach (var hex in new[] { "#E2B819", "#181715", "#D9D6CE", "#43423D", "#F6F5F0" })
+                                {
+                                    <button type="button"
+                                            title="Copy @hex"
+                                            aria-label="Copy swatch @hex"
+                                            style="width: 30px; height: 30px; border-radius: 4px; border: 1px solid rgba(24,23,21,0.18); background-color: @hex; cursor: pointer;"
+                                            @onclick="() => CopyHexAsync(hex)"></button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ══ SPECIMEN PLATES: Direct Architectural Studies ═════════════════════ -->
+    <section class="specimens-strip-section" data-reveal-group>
+        <div class="specimens-strip-header" data-reveal>
+            <h2 class="specimens-strip-heading">Four plates in the gallery</h2>
+            <p class="specimens-strip-lead">Real architectural studies used across the live templates and imported color extraction demos.</p>
+        </div>
+        <div class="specimens-strip-grid">
+            <figure class="specimen-plate" data-reveal>
+                <img src="images/arch-1081.jpg" alt="Stepped white modern building corner rising into pale blue sky" width="1200" height="800" loading="lazy" />
+                <figcaption>Plate I — Concrete geometry, Julien Moreau</figcaption>
+            </figure>
+            <figure class="specimen-plate" data-reveal>
+                <img src="images/arch-887.jpg" alt="White apartment block facade with repeating balconies" width="1200" height="800" loading="lazy" />
+                <figcaption>Plate II — Repeating modular grid, Roman Kraft</figcaption>
+            </figure>
+            <figure class="specimen-plate" data-reveal>
+                <img src="images/arch-620.jpg" alt="White arched bridge spanning grey water" width="1200" height="800" loading="lazy" />
+                <figcaption>Plate III — Monochrome arch study, Matthew Wiebe</figcaption>
+            </figure>
+            <figure class="specimen-plate" data-reveal>
+                <img src="images/arch-855.jpg" alt="Small figure walking past a bright yellow architectural wall" width="1200" height="800" loading="lazy" />
+                <figcaption>Plate IV — High-contrast ochre wall, Rodion Kutsaev</figcaption>
+            </figure>
+        </div>
+    </section>
+
+    <!-- ══ SECTION 4: Library Tabs & Banded Directory ════════════════════════ -->
+    <section class="directory-section" data-reveal-group>
+        <div class="directory-header" data-reveal>
+            <h2 class="directory-heading">
+                <span class="directory-heading__muted">Curated libraries</span>
+                <span>and design sites</span>
+            </h2>
+            <a class="btn-ink" href="/designs">
+                <span>Open full gallery</span>
+                <Icon Name="arrow-right" Size="16" />
+            </a>
+        </div>
+
+        <div class="directory-grid" data-reveal>
+            <div class="directory-tabs" role="tablist" aria-label="Catalog categories">
+                @foreach (var tab in _directoryTabs)
+                {
+                    <button type="button"
+                            role="tab"
+                            aria-selected="@(tab.Key == _activeTabKey)"
+                            class="directory-tab @(tab.Key == _activeTabKey ? "is-active" : "")"
+                            @onclick="() => SelectDirectoryTabAsync(tab.Key)">
+                        <span class="directory-tab__name">@tab.Label</span>
+                        <span class="directory-tab__meta">@tab.CountLabel</span>
+                    </button>
+                }
+            </div>
+
+            <div class="directory-rows" role="tabpanel">
+                @if (_activeTabKey == "drops")
+                {
+                    @foreach (var d in Specimens.Designs)
+                    {
+                        <div class="directory-row">
+                            <span class="directory-row__tag">@d.DropWeek · @d.Platform</span>
+                            <div>
+                                <div class="directory-row__title">@d.Title</div>
+                                <div class="directory-row__desc">@d.DefaultHeadline</div>
+                            </div>
+                            <span class="directory-row__meta">@d.ScreenType · @d.Theme</span>
+                        </div>
+                    }
+                }
+                else if (_activeTabKey == "fonts")
+                {
+                    @foreach (var f in Specimens.Fonts)
+                    {
+                        <div class="directory-row">
+                            <span class="directory-row__tag">@f.Category · @f.WeightsLabel</span>
+                            <div>
+                                <div class="directory-row__title" style="font-family: @f.FamilyCss; font-size: 1.25rem;">@f.Name</div>
+                                <div class="directory-row__desc">@f.PairingNote</div>
+                            </div>
+                            <span class="directory-row__meta">@f.SampleLine</span>
+                        </div>
+                    }
+                }
+                else if (_activeTabKey == "animations")
+                {
+                    @foreach (var a in Specimens.Animations)
+                    {
+                        <div class="directory-row">
+                            <span class="directory-row__tag">@a.Platform · @a.Category</span>
+                            <div>
+                                <div class="directory-row__title">@a.Title</div>
+                                <div class="directory-row__desc">@a.Description</div>
+                            </div>
+                            <span class="directory-row__meta">CSS + Motion</span>
+                        </div>
+                    }
+                }
+                else
+                {
+                    @foreach (var site in Specimens.DesignSites)
+                    {
+                        <a class="directory-row" href="@site.Url" target="_blank" rel="noopener noreferrer">
+                            <span class="directory-row__tag">@site.Category</span>
+                            <div>
+                                <div class="directory-row__title">@site.Title</div>
+                                <div class="directory-row__desc">@site.Note</div>
+                            </div>
+                            <span class="directory-row__meta" style="display: inline-flex; align-items: center; gap: 6px;">
+                                <span>Visit</span>
+                                <Icon Name="external-link" Size="14" />
+                            </span>
+                        </a>
+                    }
+                }
+            </div>
+        </div>
+    </section>
+
+    <!-- ══ SECTION 5: Sentence with a Blank CTA ══════════════════════════════ -->
+    <section class="sentence-cta-section" data-reveal-single>
+        <form class="sentence-cta-form" @onsubmit="ApplyCustomPromptAsync" @onsubmit:preventDefault>
+            <div class="sentence-cta-line">
+                <span>Start remixing</span>
+                <label class="sr-only" for="cta-headline-input">Your custom headline</label>
+                <input id="cta-headline-input"
+                       class="sentence-cta-input"
+                       type="text"
+                       placeholder="your headline"
+                       maxlength="48"
+                       @bind="_ctaHeadlineDraft" />
+                <span>in the</span>
+                <button type="submit" class="sentence-cta-submit">editor</button>
+            </div>
+            <p class="sentence-cta-note">
+                Updates the live workbench above so you can test fonts, swap palettes, and export HTML or PNG immediately.
+            </p>
+        </form>
+    </section>
+
+    <!-- ══ SECTION 6: Footer of Tiles ════════════════════════════════════════ -->
+    <footer class="tile-footer" data-reveal-group>
+        <div class="tile-footer__row1" data-reveal>
+            <div class="footer-tile footer-tile--statement">
+                <p class="footer-tile__lead">A browsable UI/UX library and live design workbench.</p>
+                <p class="footer-tile__small">UI/UX Maxxing · CSIT 321 · Built with Blazor &amp; Supabase</p>
+            </div>
+
+            <div class="footer-tile footer-tile--nav">
+                <ul class="footer-tile__links">
+                    <li><a class="nav-link" href="/designs">Collection of Designs</a></li>
+                    <li><a class="nav-link" href="/fonts">Collection of Fonts</a></li>
+                    <li><a class="nav-link" href="/animations">Collection of Animation</a></li>
+                    <li><a class="nav-link" href="/palettes">Color Palettes</a></li>
+                    <li><a class="nav-link" href="/dashboard">Dashboard &amp; Favorites</a></li>
+                </ul>
+            </div>
+
+            <div class="footer-tile footer-tile--rhythm">
+                <div>
+                    <div style="font-weight: 600;">Weekly drops</div>
+                    <p class="footer-tile__small" style="margin-top: 6px;">Curated web and mobile specimens published weekly.</p>
+                </div>
+                <p class="footer-tile__small">Light &amp; dark specimen modes</p>
+            </div>
+
+            <div class="footer-tile footer-tile--credits">
+                <div style="font-weight: 600;">Specimen photography</div>
+                <p class="footer-tile__small">
+                    Architectural studies by Julien Moreau, Roman Kraft, Matthew Wiebe, and Rodion Kutsaev via Unsplash / Picsum.
+                </p>
+            </div>
+        </div>
+
+        <div class="tile-footer__row2" data-reveal>
+            <div class="footer-tile--wordmark">
+                <div class="footer-wordmark-text">UI/UX Maxxing</div>
+            </div>
+
+            <a class="footer-tile--cta" href="#workbench" @onclick="ScrollToWorkbenchAsync" @onclick:preventDefault>
+                <span class="footer-tile--cta__label">Open the live editor</span>
+                <span class="footer-tile--cta__arrow">
+                    <Icon Name="arrow-right" Size="38" StrokeWidth="2.5" />
+                </span>
+            </a>
+        </div>
+    </footer>
+</div>
+
+@code {
+    private ElementReference _pageRoot;
+    private ElementReference _motionDemoEl;
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<Home>? _dotNetRef;
+
+    private string _heroFontKey = "league-spartan";
+    private string _heroPaletteKey = "newsprint-brass";
+    private int _crossfadeIndex;
+    private bool _crossfadePaused;
+
+    private readonly WorkbenchState _workbench = new();
+    private readonly Dictionary<string, bool> _switchStates = new();
+
+    private string _filterPlatform = "All";
+    private bool _favoritedDesign;
+    private string _sampleWriting = "Crafted grids and crisp hierarchy";
+    private int _motionIndex;
+    private double _motionSpeed = 1.0;
+    private string _activeTabKey = "drops";
+    private string _activeFlowStage = "flow-filter";
+    private string _ctaHeadlineDraft = string.Empty;
+
+    private readonly (string Src, string Alt)[] _heroImages =
+    [
+        ("images/arch-1081.jpg", "Stepped white modern building corner rising into pale blue sky"),
+        ("images/arch-887.jpg", "White apartment block facade with repeating balconies"),
+        ("images/arch-620.jpg", "White arched bridge spanning grey water")
+    ];
+
+    private readonly (string Key, string Label, string CountLabel)[] _directoryTabs =
+    [
+        ("drops", "Weekly Drops", "3 featured"),
+        ("fonts", "Font Library", "4 pairings"),
+        ("animations", "Motion Samples", "4 demos"),
+        ("sites", "Good Design Sites", "6 links")
+    ];
+
+    private FontSpecimen _heroFont => Specimens.GetFont(_heroFontKey);
+    private PaletteSpecimen _heroPalette => Specimens.GetPalette(_heroPaletteKey);
+
+    private DesignSpecimen _activeDesign => Specimens.GetDesign(_workbench.DesignKey);
+    private FontSpecimen _activeFont => Specimens.GetFont(_workbench.FontKey);
+    private PaletteSpecimen _activePalette => Specimens.GetPalette(_workbench.PaletteKey);
+    private MotionSample _activeMotion => Specimens.Animations[_motionIndex % Specimens.Animations.Count];
+
+    protected override void OnInitialized()
+    {
+        foreach (var cap in Specimens.CapabilitySwitches)
+        {
+            _switchStates[cap.Key] = cap.InitialOn;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                _dotNetRef = DotNetObjectReference.Create(this);
+                _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
+                await _module.InvokeVoidAsync("initLandingMotion", _pageRoot, _dotNetRef);
+            }
+            catch (JSDisconnectedException) { }
+        }
+        else if (_module is not null)
+        {
+            try
+            {
+                await _module.InvokeVoidAsync("initHoverIcons", _pageRoot);
+            }
+            catch (JSDisconnectedException) { }
+        }
+    }
+
+    [JSInvokable]
+    public void AdvanceCrossfadeFromJs()
+    {
+        if (_crossfadePaused) return;
+        _crossfadeIndex = (_crossfadeIndex + 1) % _heroImages.Length;
+        InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public void SetActiveFlowStageFromJs(string stageId)
+    {
+        if (_activeFlowStage == stageId) return;
+        _activeFlowStage = stageId;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void ToggleCrossfadePlay() => _crossfadePaused = !_crossfadePaused;
+
+    private async Task SelectHeroFontAsync(FontSpecimen font)
+    {
+        _heroFontKey = font.Key;
+        await EnsureFontLoadedAsync(font);
+    }
+
+    private async Task SelectWorkbenchDesignAsync(DesignSpecimen design)
+    {
+        _workbench.DesignKey = design.Key;
+        _workbench.BrandName = design.DefaultBrand;
+        _workbench.Headline = design.DefaultHeadline;
+        _workbench.Subheadline = design.DefaultSubheadline;
+        _workbench.PrimaryCta = design.PrimaryCta;
+        _workbench.FontKey = design.DefaultFontKey;
+        _workbench.PaletteKey = design.DefaultPaletteKey;
+        await EnsureFontLoadedAsync(Specimens.GetFont(design.DefaultFontKey));
+    }
+
+    private async Task SelectWorkbenchFontAsync(FontSpecimen font)
+    {
+        _workbench.FontKey = font.Key;
+        await EnsureFontLoadedAsync(font);
+    }
+
+    private async Task LoadIntoWorkbenchAsync(DesignSpecimen design)
+    {
+        await SelectWorkbenchDesignAsync(design);
+        await ScrollToWorkbenchAsync();
+        Toasts.Show($"Loaded {design.Title} into workbench");
+    }
+
+    private async Task SelectDirectoryTabAsync(string tabKey)
+    {
+        _activeTabKey = tabKey;
+        if (tabKey == "fonts")
+        {
+            foreach (var font in Specimens.Fonts)
+            {
+                await EnsureFontLoadedAsync(font);
+            }
+        }
+    }
+
+    private void ToggleCapability(string key)
+    {
+        _switchStates[key] = !_switchStates[key];
+    }
+
+    private void ToggleDesignFavorite()
+    {
+        _favoritedDesign = !_favoritedDesign;
+        Toasts.Show(_favoritedDesign ? "Added to Favorites preview" : "Removed from Favorites preview");
+    }
+
+    private async Task SelectMotionSampleAsync(int index)
+    {
+        _motionIndex = index;
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("playMotionDemo", _motionDemoEl, _activeMotion.Key, _motionSpeed);
+        }
+    }
+
+    private async Task ReplayMotionDemoAsync()
+    {
+        _motionIndex = (_motionIndex + 1) % Specimens.Animations.Count;
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("playMotionDemo", _motionDemoEl, _activeMotion.Key, _motionSpeed);
+        }
+    }
+
+    private async Task ScrollToFlowStageAsync(string stageId)
+    {
+        _activeFlowStage = stageId;
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("scrollToSection", stageId);
+        }
+    }
+
+    private async Task CopyWorkbenchCssAsync()
+    {
+        if (_module is null) return;
+        await _module.InvokeAsync<bool>("copyToClipboard", Specimens.BuildCssTokensSnippet(_workbench));
+        Toasts.Show("Copied CSS variables");
+    }
+
+    private async Task CopyHexAsync(string hex)
+    {
+        if (_module is null) return;
+        await _module.InvokeAsync<bool>("copyToClipboard", hex);
+        Toasts.Show($"Copied {hex}");
+    }
+
+    private async Task DownloadWorkbenchHtmlAsync()
+    {
+        if (_module is null) return;
+        var html = Specimens.BuildStandaloneHtml(_workbench);
+        await _module.InvokeVoidAsync("downloadTextFile", $"{_workbench.DesignKey}-specimen.html", html, "text/html;charset=utf-8");
+        Toasts.Show("Downloaded standalone HTML");
+    }
+
+    private async Task ExportWorkbenchPngAsync()
+    {
+        if (_module is null) return;
+        await _module.InvokeAsync<bool>("exportElementToPng", "workbench-export-target", $"{_workbench.DesignKey}.png");
+        Toasts.Show("Exported 2x PNG");
+    }
+
+    private async Task ApplyCustomPromptAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(_ctaHeadlineDraft))
+        {
+            _workbench.Headline = _ctaHeadlineDraft.Trim();
+            Toasts.Show("Applied your headline to the workbench");
+        }
+        await ScrollToWorkbenchAsync();
+    }
+
+    private async Task ScrollToWorkbenchAsync()
+    {
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("scrollToSection", "workbench");
+        }
+    }
+
+    private async Task EnsureFontLoadedAsync(FontSpecimen font)
+    {
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("loadGoogleFont", font.Name, font.GoogleFontsUrl);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.InvokeVoidAsync("disposeLandingMotion");
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { }
+        }
+        _dotNetRef?.Dispose();
+    }
+}
