@@ -1,0 +1,16 @@
+.env
+graphify-out/
+node_modules/
+bin/
+obj/
+.vs/
+.taste-skill/
+*.user
+.DS_Store
+
+bin/
+obj/
+.vs/
+.taste-skill/
+*.user
+.DS_Store
