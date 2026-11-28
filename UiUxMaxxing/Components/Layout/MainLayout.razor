@@ -1,9 +1,21 @@
 @inherits LayoutComponentBase
+@inject SupabaseAuthStateProvider AuthStateProvider
 
 <div class="app-root">
     <TopNav />
     <main id="main-content">
         @Body
     </main>
+    <AuthDialog />
     <ToastHost />
 </div>
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await AuthStateProvider.InitializeAsync();
+        }
+    }
+}

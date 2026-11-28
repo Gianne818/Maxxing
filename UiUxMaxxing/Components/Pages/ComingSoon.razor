@@ -5,8 +5,11 @@
 @page "/editor"
 @page "/resources"
 @page "/dashboard"
-@page "/auth"
+@page "/admin"
 @inject NavigationManager Nav
+@inject SupabaseSessionService Session
+@inject AuthModalService AuthModal
+@implements IDisposable
 
 <PageTitle>@SectionTitle — UI/UX Maxxing</PageTitle>
 
@@ -15,8 +18,44 @@
     <p style="margin-top: 20px; font-size: var(--step-lead); color: var(--muted); line-height: 1.45;">
         @SectionSummary
     </p>
+
+    @if (CurrentPath == "/admin")
+    {
+        <div class="auth-notice" style="margin-top: 24px;">
+            <Icon Name="shield" Size="18" />
+            @if (!Session.IsAuthenticated)
+            {
+                <div>
+                    <p style="font-weight: 600;">Admin sign-in required</p>
+                    <p style="margin-top: 4px; color: var(--muted);">Sign in with an account promoted to role='admin' in public.profiles.</p>
+                </div>
+            }
+            else if (!Session.IsAdmin)
+            {
+                <div>
+                    <p style="font-weight: 600;">Admin access required</p>
+                    <p style="margin-top: 4px; color: var(--muted);">You are signed in as @Session.Email (Member). Promote this profile to 'admin' in Supabase to unlock catalog management.</p>
+                </div>
+            }
+            else
+            {
+                <div>
+                    <p style="font-weight: 600;">Admin verified (@Session.Email)</p>
+                    <p style="margin-top: 4px; color: var(--muted);">Full Admin Studio CRUD for Designs, Fonts, Animations, Palettes, Resources, and Weekly Drops arrives in Phase 7.</p>
+                </div>
+            }
+        </div>
+    }
+
     <div style="margin-top: 32px; display: flex; flex-wrap: wrap; gap: 12px;">
-        <a class="btn-primary" href="/#workbench">
+        @if ((CurrentPath == "/dashboard" || CurrentPath == "/admin") && !Session.IsAuthenticated)
+        {
+            <button type="button" class="btn-primary" @onclick="OpenAuthPrompt">
+                <Icon Name="user" Size="16" />
+                <span>Sign in with Account</span>
+            </button>
+        }
+        <a class="btn-ink" href="/#workbench">
             <span>Try it on the landing workbench</span>
             <Icon Name="arrow-right" Size="16" />
         </a>
@@ -25,7 +64,25 @@
 </section>
 
 @code {
-    private string CurrentPath => "/" + Nav.ToBaseRelativePath(Nav.Uri).TrimEnd('/').ToLowerInvariant();
+    private string CurrentPath => "/" + Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].TrimEnd('/').ToLowerInvariant();
+
+    protected override void OnInitialized()
+    {
+        Session.SessionChanged += HandleSessionChanged;
+    }
+
+    private void OpenAuthPrompt()
+    {
+        var reason = CurrentPath == "/admin"
+            ? "Sign in with an admin account to access Admin Studio."
+            : "Sign in to access your Favorites, custom boards, and imported designs.";
+        AuthModal.Open(AuthMode.SignIn, reason);
+    }
+
+    private void HandleSessionChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
 
     private string SectionTitle => CurrentPath switch
     {
@@ -36,7 +93,7 @@
         "/editor" => "Design Generator & Editor",
         "/resources" => "Good Design Websites",
         "/dashboard" => "Personal Dashboard",
-        "/auth" => "Sign in to UI/UX Maxxing",
+        "/admin" => "Admin Studio",
         _ => "UI/UX Maxxing"
     };
 
@@ -48,7 +105,12 @@
         "/palettes" => "Mood-filtered color palettes with WCAG contrast checks and live card previews arrive in the catalog phase.",
         "/editor" => "Full multi-tab Design Generator with Supabase saved designs arrives in the editor phase. The live workbench is ready on the landing page.",
         "/dashboard" => "Favorites, custom collections, and reference picture uploads backed by Supabase Storage arrive in the dashboard phase.",
-        "/auth" => "Supabase Email/Password authentication and role-based Admin Studio arrive in the auth phase.",
+        "/admin" => "Admin CRUD and weekly drop publishing backed by Supabase RLS arrive in Phase 7.",
         _ => "Curated design sites and resources."
     };
+
+    public void Dispose()
+    {
+        Session.SessionChanged -= HandleSessionChanged;
+    }
 }

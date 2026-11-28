@@ -226,6 +226,30 @@ export function initHoverIcons(scopeElement) {
         };
       }
 
+      if (name === "log-out") {
+        const arrow = svg.querySelector('[data-part="arrow"]');
+        if (arrow) animate(arrow, { x: 2.5 }, { type: "spring", bounce: 0.25, duration: 0.28 });
+        return () => {
+          if (arrow) animate(arrow, { x: 0 }, { type: "spring", bounce: 0.15, duration: 0.22 });
+        };
+      }
+
+      if (name === "chevron-down") {
+        const chev = svg.querySelector('[data-part="chevron"]');
+        if (chev) animate(chev, { y: 1.5 }, { type: "spring", bounce: 0.2, duration: 0.24 });
+        return () => {
+          if (chev) animate(chev, { y: 0 }, { type: "spring", bounce: 0.15, duration: 0.2 });
+        };
+      }
+
+      if (name === "shield" || name === "user") {
+        const part = svg.querySelector('[data-part]');
+        if (part) animate(part, { scale: 1.08 }, { type: "spring", bounce: 0.2, duration: 0.26 });
+        return () => {
+          if (part) animate(part, { scale: 1 }, { type: "spring", bounce: 0.15, duration: 0.22 });
+        };
+      }
+
       return undefined;
     });
 
@@ -387,4 +411,148 @@ export function disposeLandingMotion() {
     } catch {}
   }
   hoverCleanups = [];
+}
+
+const dialogRegistrations = new WeakMap();
+
+export function openModalDialog(dialogEl, dotNetRef) {
+  if (!dialogEl) return;
+
+  if (!dialogRegistrations.has(dialogEl)) {
+    const outside = (e) => {
+      const r = dialogEl.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+
+    const handleClose = () => {
+      dialogEl.returnValue = "";
+      if (dotNetRef) {
+        dotNetRef.invokeMethodAsync("OnDialogClosedFromJs").catch(() => {});
+      }
+    };
+
+    dialogEl.addEventListener("close", handleClose);
+
+    // Fallback for browsers without declarative closedby="any" support
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      let pressedOutside = false;
+      dialogEl.addEventListener("pointerdown", (e) => {
+        pressedOutside = outside(e);
+      });
+      dialogEl.addEventListener("pointerup", (e) => {
+        if (pressedOutside && outside(e) && dialogEl.open) {
+          dialogEl.close();
+        }
+        pressedOutside = false;
+      });
+    }
+
+    dialogRegistrations.set(dialogEl, true);
+  }
+
+  if (!dialogEl.open) {
+    dialogEl.showModal();
+  }
+}
+
+export function closeModalDialog(dialogEl) {
+  if (dialogEl && dialogEl.open) {
+    dialogEl.close();
+  }
+}
+
+const formValidationBound = new WeakSet();
+const validationDirtyState = new WeakMap();
+
+export function initFormValidation(rootEl) {
+  if (!rootEl || formValidationBound.has(rootEl)) return;
+  formValidationBound.add(rootEl);
+
+  const supportsUserInvalid = typeof CSS !== "undefined" && CSS.supports && CSS.supports("selector(:user-invalid)");
+
+  const linkError = (el, shown) => {
+    const errorId = el.dataset.error;
+    if (!errorId) return;
+    const ids = (el.getAttribute("aria-describedby") || "")
+      .split(/\s+/)
+      .filter((id) => id && id !== errorId);
+    if (shown) ids.push(errorId);
+    if (ids.length) el.setAttribute("aria-describedby", ids.join(" "));
+    else el.removeAttribute("aria-describedby");
+  };
+
+  const syncField = (el) => {
+    if (!el || !el.matches || !el.matches("input, select, textarea")) return;
+    const isInvalid = supportsUserInvalid
+      ? el.matches(":user-invalid")
+      : (() => {
+          const st = validationDirtyState.get(el);
+          return !!(st && st.hasInteracted && st.hasBlurred && el.validity && !el.validity.valid);
+        })();
+
+    if (!supportsUserInvalid) {
+      const st = validationDirtyState.get(el);
+      const showFallbackValid = !!(st && st.hasInteracted && st.hasBlurred && el.validity && el.validity.valid);
+      el.classList.toggle("user-invalid-fallback", isInvalid);
+      el.classList.toggle("user-valid-fallback", showFallbackValid);
+    }
+
+    el.setAttribute("aria-invalid", isInvalid ? "true" : "false");
+    linkError(el, isInvalid);
+  };
+
+  rootEl.querySelectorAll("input, select, textarea").forEach((el) => {
+    el.setAttribute("aria-invalid", "false");
+  });
+
+  rootEl.addEventListener(
+    "blur",
+    (e) => {
+      const target = e.target;
+      if (target && target.matches && target.matches("input, select, textarea")) {
+        const st = validationDirtyState.get(target) || { hasInteracted: false, hasBlurred: false };
+        st.hasBlurred = true;
+        validationDirtyState.set(target, st);
+        syncField(target);
+      }
+    },
+    true
+  );
+
+  rootEl.addEventListener("input", (e) => {
+    const target = e.target;
+    if (target && target.matches && target.matches("input, select, textarea")) {
+      const st = validationDirtyState.get(target) || { hasInteracted: false, hasBlurred: false };
+      st.hasInteracted = true;
+      validationDirtyState.set(target, st);
+      if (target.getAttribute("aria-invalid") === "true" || st.hasBlurred) {
+        syncField(target);
+      }
+    }
+  });
+
+  rootEl.addEventListener(
+    "invalid",
+    (e) => {
+      const target = e.target;
+      if (target && target.matches && target.matches("input, select, textarea")) {
+        validationDirtyState.set(target, { hasInteracted: true, hasBlurred: true });
+        syncField(target);
+      }
+    },
+    true
+  );
+
+  rootEl.addEventListener(
+    "reset",
+    () => {
+      rootEl.querySelectorAll("input, select, textarea").forEach((el) => {
+        validationDirtyState.delete(el);
+        el.classList.remove("user-invalid-fallback", "user-valid-fallback");
+        el.setAttribute("aria-invalid", "false");
+        linkError(el, false);
+      });
+    },
+    true
+  );
 }

@@ -1,0 +1,288 @@
+@inject SupabaseSessionService Session
+@inject ToastService Toasts
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<div @ref="_rootRef">
+    @if (!string.IsNullOrWhiteSpace(ContextualNote))
+    {
+        <div class="auth-notice" style="margin-bottom: 18px;">
+            <Icon Name="shield" Size="18" />
+            <span>@ContextualNote</span>
+        </div>
+    }
+
+    <div class="auth-tabs" role="tablist" aria-label="Account mode">
+        <button type="button"
+                role="tab"
+                class="auth-tab @(_mode == AuthMode.SignIn ? "is-active" : string.Empty)"
+                aria-selected="@(_mode == AuthMode.SignIn)"
+                @onclick="() => SwitchMode(AuthMode.SignIn)">
+            Sign in
+        </button>
+        <button type="button"
+                role="tab"
+                class="auth-tab @(_mode == AuthMode.SignUp ? "is-active" : string.Empty)"
+                aria-selected="@(_mode == AuthMode.SignUp)"
+                @onclick="() => SwitchMode(AuthMode.SignUp)">
+            Create account
+        </button>
+    </div>
+
+    @if (_confirmationEmail is not null)
+    {
+        <div class="auth-notice" role="status">
+            <Icon Name="check-circle" Size="18" />
+            <div>
+                <p style="font-weight: 600;">Confirm your email address</p>
+                <p style="margin-top: 4px; color: var(--muted);">
+                    We sent a verification link to <strong>@_confirmationEmail</strong>. Once confirmed, sign in with your password.
+                </p>
+                <button type="button"
+                        class="btn-ink"
+                        style="margin-top: 14px;"
+                        @onclick="ProceedToSignInFromConfirmation">
+                    <span>Back to Sign in</span>
+                    <Icon Name="arrow-right" Size="15" />
+                </button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <form class="auth-form" @onsubmit="HandleSubmitAsync" @onsubmit:preventDefault>
+            @if (!string.IsNullOrWhiteSpace(_errorMessage))
+            {
+                <div class="auth-alert" role="alert">
+                    <Icon Name="alert-circle" Size="18" />
+                    <span>@_errorMessage</span>
+                </div>
+            }
+
+            @if (_mode == AuthMode.SignUp)
+            {
+                <div class="auth-field">
+                    <label class="auth-label" for="@($"{IdPrefix}display-name")">Name (optional)</label>
+                    <input type="text"
+                           id="@($"{IdPrefix}display-name")"
+                           name="displayName"
+                           class="auth-input"
+                           autocomplete="name"
+                           enterkeyhint="next"
+                           placeholder="Studio or designer name"
+                           @bind="_displayName" />
+                </div>
+            }
+
+            <div class="auth-field">
+                <label class="auth-label" for="@($"{IdPrefix}email")">Email address</label>
+                <span id="@($"{IdPrefix}email-hint")" class="field-hint">Format: you@example.com</span>
+                <input type="email"
+                       id="@($"{IdPrefix}email")"
+                       name="email"
+                       class="auth-input"
+                       autocomplete="username"
+                       spellcheck="false"
+                       enterkeyhint="next"
+                       required
+                       autofocus="@AutofocusEmail"
+                       aria-describedby="@($"{IdPrefix}email-hint")"
+                       data-error="@($"{IdPrefix}email-error")"
+                       @bind="_email" />
+                <div id="@($"{IdPrefix}email-error")" class="field-error">
+                    Enter a valid email address in the format you@example.com.
+                </div>
+            </div>
+
+            <div class="auth-field">
+                <label class="auth-label" for="@($"{IdPrefix}password")">
+                    @(_mode == AuthMode.SignUp ? "New password" : "Password")
+                </label>
+                @if (_mode == AuthMode.SignUp)
+                {
+                    <span id="@($"{IdPrefix}password-hint")" class="field-hint">
+                        At least 8 characters. Password manager suggestions and pasting are supported.
+                    </span>
+                }
+                <div class="password-wrap">
+                    @if (_mode == AuthMode.SignUp)
+                    {
+                        <input type="@(_showPassword ? "text" : "password")"
+                               id="@($"{IdPrefix}password")"
+                               name="password"
+                               class="auth-input"
+                               autocomplete="new-password"
+                               minlength="8"
+                               enterkeyhint="done"
+                               required
+                               aria-describedby="@($"{IdPrefix}password-hint")"
+                               data-error="@($"{IdPrefix}password-error")"
+                               @bind="_password" />
+                    }
+                    else
+                    {
+                        <input type="@(_showPassword ? "text" : "password")"
+                               id="@($"{IdPrefix}password")"
+                               name="password"
+                               class="auth-input"
+                               autocomplete="current-password"
+                               enterkeyhint="done"
+                               required
+                               data-error="@($"{IdPrefix}password-error")"
+                               @bind="_password" />
+                    }
+                    <button type="button"
+                            class="password-toggle"
+                            aria-label="@(_showPassword ? "Hide password" : "Show password")"
+                            aria-pressed="@_showPassword"
+                            @onclick="() => _showPassword = !_showPassword">
+                        <Icon Name="@(_showPassword ? "eye-off" : "eye")" Size="16" />
+                    </button>
+                </div>
+                <div id="@($"{IdPrefix}password-error")" class="field-error">
+                    @(_mode == AuthMode.SignUp
+                        ? "Password must be at least 8 characters long."
+                        : "Enter your password to sign in.")
+                </div>
+            </div>
+
+            <button type="submit"
+                    class="btn-primary"
+                    disabled="@_submitting"
+                    style="width: 100%; justify-content: center; margin-top: 4px;">
+                <span>@SubmitLabel</span>
+                <Icon Name="arrow-right" Size="16" />
+            </button>
+        </form>
+    }
+</div>
+
+@code {
+    [Parameter] public AuthMode InitialMode { get; set; } = AuthMode.SignIn;
+    [Parameter] public string IdPrefix { get; set; } = "auth-";
+    [Parameter] public string? ContextualNote { get; set; }
+    [Parameter] public bool AutofocusEmail { get; set; }
+    [Parameter] public EventCallback OnAuthenticated { get; set; }
+
+    private AuthMode _mode;
+    private AuthMode _appliedInitialMode;
+    private string _email = string.Empty;
+    private string _password = string.Empty;
+    private string _displayName = string.Empty;
+    private bool _showPassword;
+    private bool _submitting;
+    private string? _errorMessage;
+    private string? _confirmationEmail;
+
+    private ElementReference _rootRef;
+    private IJSObjectReference? _module;
+
+    private string SubmitLabel => _submitting
+        ? (_mode == AuthMode.SignIn ? "Signing in..." : "Creating account...")
+        : (_mode == AuthMode.SignIn ? "Sign in" : "Create account");
+
+    protected override void OnInitialized()
+    {
+        _mode = InitialMode;
+        _appliedInitialMode = InitialMode;
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (InitialMode != _appliedInitialMode)
+        {
+            _appliedInitialMode = InitialMode;
+            _mode = InitialMode;
+            _errorMessage = null;
+            _confirmationEmail = null;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
+                await _module.InvokeVoidAsync("initFormValidation", _rootRef);
+                await _module.InvokeVoidAsync("initHoverIcons", _rootRef);
+            }
+            catch (JSDisconnectedException) { }
+        }
+    }
+
+    private void SwitchMode(AuthMode nextMode)
+    {
+        if (_mode == nextMode)
+        {
+            return;
+        }
+
+        _mode = nextMode;
+        _errorMessage = null;
+        _confirmationEmail = null;
+    }
+
+    private void ProceedToSignInFromConfirmation()
+    {
+        _mode = AuthMode.SignIn;
+        _confirmationEmail = null;
+        _errorMessage = null;
+    }
+
+    private async Task HandleSubmitAsync()
+    {
+        if (_submitting)
+        {
+            return;
+        }
+
+        _errorMessage = null;
+        _submitting = true;
+
+        try
+        {
+            if (_mode == AuthMode.SignIn)
+            {
+                var result = await Session.SignInAsync(_email, _password);
+                if (result.Succeeded)
+                {
+                    Toasts.Show("Signed in to UI/UX Maxxing");
+                    await OnAuthenticated.InvokeAsync();
+                    return;
+                }
+
+                _errorMessage = result.ErrorMessage ?? "Sign in failed.";
+            }
+            else
+            {
+                var result = await Session.SignUpAsync(_email, _password, _displayName);
+                if (result.Succeeded)
+                {
+                    if (result.RequiresEmailConfirmation)
+                    {
+                        _confirmationEmail = _email.Trim();
+                        Toasts.Show("Check your email to confirm your account");
+                        return;
+                    }
+
+                    Toasts.Show("Account created");
+                    await OnAuthenticated.InvokeAsync();
+                    return;
+                }
+
+                _errorMessage = result.ErrorMessage ?? "Registration failed.";
+            }
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        return _module is not null ? _module.DisposeAsync() : ValueTask.CompletedTask;
+    }
+}

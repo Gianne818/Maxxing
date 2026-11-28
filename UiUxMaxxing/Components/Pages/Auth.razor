@@ -1,0 +1,149 @@
+@page "/auth"
+@inject SupabaseSessionService Session
+@inject ToastService Toasts
+@inject NavigationManager Nav
+@implements IDisposable
+
+<PageTitle>Account — UI/UX Maxxing</PageTitle>
+
+<section class="auth-page">
+    @if (!(Session.IsAuthenticated && Session.CurrentProfile is not null))
+    {
+        <div class="auth-page__intro">
+            <h1 style="font-size: var(--step-head);">Sign in to build your library.</h1>
+            <p style="margin-top: 12px; color: var(--muted); max-width: 52ch;">
+                Public catalogs stay open without an account. Sign in to save Favorites, create custom collections, and store imported references.
+            </p>
+        </div>
+    }
+
+    <div class="auth-page__form-col">
+        @if (Session.IsAuthenticated && Session.CurrentProfile is not null)
+        {
+            <div class="auth-card">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                    <div style="display: flex; align-items: center; gap: 12px;">
+                        <span class="account-avatar" style="width: 40px; height: 40px; font-size: 1rem;">
+                            @Session.CurrentProfile.Initials
+                        </span>
+                        <div>
+                            <h1 style="font-size: var(--step-lead);">@Session.CurrentProfile.DisplayLabel</h1>
+                            <p style="font-size: var(--step-small); color: var(--muted);">@Session.Email</p>
+                        </div>
+                    </div>
+
+                    <span class="role-badge @(Session.IsAdmin ? "role-badge--admin" : string.Empty)">
+                        @if (Session.IsAdmin)
+                        {
+                            <Icon Name="shield" Size="14" />
+                            <span>Admin</span>
+                        }
+                        else
+                        {
+                            <Icon Name="user" Size="14" />
+                            <span>Member</span>
+                        }
+                    </span>
+                </div>
+
+                <p style="margin-top: 20px; font-size: var(--step-body); color: var(--muted); line-height: 1.5;">
+                    Your Supabase session is active and synced across refreshes. Open your boards or launch the live Design Editor.
+                </p>
+
+                <div style="margin-top: 24px; display: flex; flex-wrap: wrap; gap: 12px;">
+                    <a class="btn-primary" href="/dashboard">
+                        <Icon Name="layout-grid" Size="16" />
+                        <span>Open Dashboard</span>
+                    </a>
+                    @if (Session.IsAdmin)
+                    {
+                        <a class="btn-ink" href="/admin">
+                            <Icon Name="shield" Size="16" />
+                            <span>Open Admin Studio</span>
+                        </a>
+                    }
+                    <button type="button" class="btn-ghost" style="background-color: var(--bg);" @onclick="SignOutAsync">
+                        <Icon Name="log-out" Size="16" />
+                        <span>Sign out</span>
+                    </button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="auth-card">
+                <AuthForm IdPrefix="page-"
+                          InitialMode="ResolvedInitialMode"
+                          OnAuthenticated="HandleAuthenticatedAsync" />
+            </div>
+        }
+    </div>
+
+    <aside class="auth-page__aside-col" aria-label="Account benefits">
+        <h2 style="font-size: var(--step-lead);">What an account unlocks</h2>
+        <div style="display: flex; flex-direction: column; gap: 14px; font-size: var(--step-body); color: var(--muted);">
+            <p>
+                <strong style="color: var(--ink);">Default Favorites + Custom Boards:</strong>
+                Every sign-up provisions your personal Favorites board automatically via PostgreSQL trigger.
+            </p>
+            <p>
+                <strong style="color: var(--ink);">Saved Editor Variations:</strong>
+                Store remixed templates, font pairings, and custom palettes to reopen or export anytime.
+            </p>
+            <p>
+                <strong style="color: var(--ink);">Reference Picture Imports:</strong>
+                Upload UI screenshots to private per-user Storage paths with instant 5-swatch color extraction.
+            </p>
+        </div>
+        <div style="margin-top: auto; padding-top: 16px; border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); display: flex; flex-wrap: wrap; gap: 12px;">
+            <a class="btn-ink" href="/#workbench">Try Live Workbench</a>
+            <a class="btn-ghost" style="background-color: var(--bg);" href="/designs">Browse Designs</a>
+        </div>
+    </aside>
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "returnUrl")] public string? ReturnUrl { get; set; }
+    [SupplyParameterFromQuery(Name = "mode")] public string? ModeParam { get; set; }
+
+    private AuthMode ResolvedInitialMode => string.Equals(ModeParam, "signup", StringComparison.OrdinalIgnoreCase)
+        ? AuthMode.SignUp
+        : AuthMode.SignIn;
+
+    protected override void OnInitialized()
+    {
+        Session.SessionChanged += HandleSessionChanged;
+    }
+
+    private void HandleAuthenticatedAsync()
+    {
+        if (IsSafeLocalUrl(ReturnUrl))
+        {
+            Nav.NavigateTo(ReturnUrl!);
+        }
+    }
+
+    private async Task SignOutAsync()
+    {
+        await Session.SignOutAsync();
+        Toasts.Show("Signed out");
+    }
+
+    private void HandleSessionChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private static bool IsSafeLocalUrl(string? url)
+    {
+        return !string.IsNullOrWhiteSpace(url)
+            && url.StartsWith('/')
+            && !url.StartsWith("//")
+            && !url.StartsWith("/\\");
+    }
+
+    public void Dispose()
+    {
+        Session.SessionChanged -= HandleSessionChanged;
+    }
+}

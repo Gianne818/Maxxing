@@ -1,4 +1,5 @@
 using DotNetEnv;
+using Microsoft.AspNetCore.Components.Authorization;
 using UiUxMaxxing.Components;
 using UiUxMaxxing.Models;
 using UiUxMaxxing.Services;
@@ -25,8 +26,14 @@ builder.Services.AddRazorComponents()
         options.MaximumReceiveMessageSize = 12 * 1024 * 1024;
     });
 
+builder.Services.AddAuthorizationCore();
+builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<ToastService>();
 builder.Services.AddScoped<SupabaseClientFactory>();
+builder.Services.AddScoped<SupabaseSessionService>();
+builder.Services.AddScoped<SupabaseAuthStateProvider>();
+builder.Services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredService<SupabaseAuthStateProvider>());
+builder.Services.AddScoped<AuthModalService>();
 builder.Services.AddSingleton<LandingSpecimenService>();
 
 var app = builder.Build();
