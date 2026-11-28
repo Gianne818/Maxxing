@@ -1,0 +1,252 @@
+@page "/designs"
+@inject CatalogService Catalog
+@inject IJSRuntime JS
+@inject ToastService Toasts
+@inject SupabaseSessionService Session
+@inject AuthModalService AuthModal
+@implements IAsyncDisposable
+
+<PageTitle>Collection of Designs — UI/UX Maxxing</PageTitle>
+
+<section class="catalog-page" @ref="_rootRef">
+    <div class="catalog-header">
+        <div>
+            <h1 class="catalog-header__title">Collection of Designs</h1>
+            <p class="catalog-header__sub">
+                Live website and mobile screen patterns. Filter by platform, theme, color, screen type, or weekly drop, then inspect specs or customize live.
+            </p>
+        </div>
+        <span class="catalog-count">@FilteredDesigns.Count of @_designs.Count screens</span>
+    </div>
+
+    <div class="catalog-toolbar" role="search" aria-label="Filter designs">
+        <div class="filter-row">
+            <div class="filter-search-wrap">
+                <span class="filter-search-icon" aria-hidden="true">
+                    <Icon Name="search" Size="15" />
+                </span>
+                <input type="search"
+                       class="filter-input"
+                       placeholder="Search titles, fonts, colors, screen types..."
+                       aria-label="Search designs"
+                       @bind="_filters.SearchQuery"
+                       @bind:event="oninput" />
+            </div>
+
+            <button type="button"
+                    class="filter-pill filter-pill--accent @(_filters.WeeklyDropOnly ? "is-active" : string.Empty)"
+                    aria-pressed="@_filters.WeeklyDropOnly"
+                    @onclick="() => _filters.WeeklyDropOnly = !_filters.WeeklyDropOnly">
+                <Icon Name="sparkles" Size="14" />
+                <span>This Week's Drop (@WeeklyDropCount)</span>
+            </button>
+
+            <select class="filter-select" aria-label="Filter by screen type" @bind="_filters.ScreenType">
+                <option value="all">All screen types</option>
+                @foreach (var st in ScreenTypes)
+                {
+                    <option value="@st">@Capitalize(st)</option>
+                }
+            </select>
+
+            <select class="filter-select" aria-label="Filter by primary color" @bind="_filters.ColorTag">
+                <option value="all">All colors</option>
+                @foreach (var c in ColorTags)
+                {
+                    <option value="@c">@c</option>
+                }
+            </select>
+
+            <select class="filter-select" aria-label="Sort designs" @bind="_filters.SortBy">
+                <option value="newest">Sort: Newest</option>
+                <option value="weekly">Sort: Weekly drops first</option>
+                <option value="title">Sort: Title A–Z</option>
+                <option value="platform">Sort: Platform</option>
+            </select>
+        </div>
+
+        <div class="filter-row">
+            <button type="button" class="filter-pill @(_filters.Platform == "all" ? "is-active" : string.Empty)" @onclick='() => _filters.Platform = "all"'>All platforms</button>
+            <button type="button" class="filter-pill @(_filters.Platform == "website" ? "is-active" : string.Empty)" @onclick='() => _filters.Platform = "website"'>
+                <Icon Name="monitor" Size="14" />
+                <span>Website</span>
+            </button>
+            <button type="button" class="filter-pill @(_filters.Platform == "mobile" ? "is-active" : string.Empty)" @onclick='() => _filters.Platform = "mobile"'>
+                <Icon Name="smartphone" Size="14" />
+                <span>Mobile</span>
+            </button>
+
+            <span style="width: 1px; height: 20px; background-color: color-mix(in srgb, var(--ink) 14%, transparent); margin: 0 4px;" aria-hidden="true"></span>
+
+            <button type="button" class="filter-pill @(_filters.Theme == "all" ? "is-active" : string.Empty)" @onclick='() => _filters.Theme = "all"'>All themes</button>
+            <button type="button" class="filter-pill @(_filters.Theme == "light" ? "is-active" : string.Empty)" @onclick='() => _filters.Theme = "light"'>Light</button>
+            <button type="button" class="filter-pill @(_filters.Theme == "dark" ? "is-active" : string.Empty)" @onclick='() => _filters.Theme = "dark"'>Dark</button>
+
+            @if (_filters.HasActiveFilters)
+            {
+                <button type="button" class="filter-pill" style="margin-left: auto;" @onclick="_filters.Reset">Reset filters</button>
+            }
+        </div>
+    </div>
+
+    @if (_loading)
+    {
+        <div class="empty-state">
+            <p>Loading curated design screens...</p>
+        </div>
+    }
+    else if (FilteredDesigns.Count == 0)
+    {
+        <div class="empty-state">
+            <h2 style="font-size: var(--step-lead);">No matching designs</h2>
+            <p style="color: var(--muted);">Try clearing one of the platform, color, or screen type filters.</p>
+            <button type="button" class="btn-primary" @onclick="_filters.Reset">Show all @_designs.Count designs</button>
+        </div>
+    }
+    else
+    {
+        <div class="cat-grid">
+            @foreach (var design in FilteredDesigns)
+            {
+                <article class="cat-card">
+                    <button type="button"
+                            class="cat-card__preview-btn"
+                            aria-label="Inspect @design.Title details"
+                            @onclick="() => _selectedDesign = design">
+                        <DesignTemplateRenderer TemplateKey="@design.TemplateKey"
+                                                Config="design.DefaultConfig"
+                                                Compact="true"
+                                                HeadingFontCss="@CatalogService.ResolveFontFamilyCss(design.DefaultConfig.HeadingFont, _fonts)"
+                                                BodyFontCss="@CatalogService.ResolveFontFamilyCss(design.DefaultConfig.BodyFont, _fonts)" />
+                    </button>
+
+                    <div class="cat-card__header">
+                        <div>
+                            <h2 class="cat-card__title">@design.Title</h2>
+                            <p class="cat-card__desc" style="margin-top: 4px;">@design.Description</p>
+                        </div>
+                    </div>
+
+                    <div class="cat-card__meta">
+                        @if (design.IsWeeklyDrop)
+                        {
+                            <span class="cat-chip cat-chip--accent">This Week's Drop</span>
+                        }
+                        <span class="cat-chip">@(design.Platform == "mobile" ? "Mobile" : "Website")</span>
+                        <span class="cat-chip">@Capitalize(design.ScreenType)</span>
+                        <span class="cat-chip">@Capitalize(design.Theme)</span>
+                        <span class="cat-chip">@design.PrimaryColorTag</span>
+                    </div>
+
+                    <footer class="cat-card__footer">
+                        <div class="cat-card__actions">
+                            <button type="button" class="cat-btn-sm cat-btn-sm--ink" @onclick="() => _selectedDesign = design">
+                                Inspect
+                            </button>
+                            <a class="cat-btn-sm" href="@($"/editor?designId={design.Id}")">
+                                Customize
+                            </a>
+                        </div>
+                        <button type="button" class="cat-btn-sm" aria-label="Save @design.Title" @onclick="HandleSave">
+                            <Icon Name="heart" Size="14" />
+                            <span>Save</span>
+                        </button>
+                    </footer>
+                </article>
+            }
+        </div>
+    }
+</section>
+
+<DesignDetailDialog Design="_selectedDesign"
+                    Fonts="_fonts"
+                    OnCloseRequested="() => _selectedDesign = null" />
+
+@code {
+    private readonly DesignFilterCriteria _filters = new();
+    private IReadOnlyList<DesignRecord> _designs = [];
+    private IReadOnlyList<FontRecord> _fonts = [];
+    private DesignRecord? _selectedDesign;
+    private bool _loading = true;
+    private bool _fontsLoadedInBrowser;
+
+    private ElementReference _rootRef;
+    private IJSObjectReference? _module;
+
+    private IReadOnlyList<DesignRecord> FilteredDesigns => DesignFilterCriteria.Apply(_designs, _filters);
+    private int WeeklyDropCount => _designs.Count(d => d.IsWeeklyDrop);
+
+    private IEnumerable<string> ScreenTypes => _designs
+        .Select(d => d.ScreenType)
+        .Where(s => !string.IsNullOrWhiteSpace(s))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(s => s, StringComparer.OrdinalIgnoreCase);
+
+    private IEnumerable<string> ColorTags => _designs
+        .Select(d => d.PrimaryColorTag)
+        .Where(c => !string.IsNullOrWhiteSpace(c))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(c => c, StringComparer.OrdinalIgnoreCase);
+
+    protected override async Task OnInitializedAsync()
+    {
+        var designsTask = Catalog.GetDesignsAsync();
+        var fontsTask = Catalog.GetFontsAsync();
+        await Task.WhenAll(designsTask, fontsTask);
+
+        _designs = designsTask.Result;
+        _fonts = fontsTask.Result;
+        _loading = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
+            if (firstRender)
+            {
+                await _module.InvokeVoidAsync("initHoverIcons", _rootRef);
+            }
+
+            if (!_fontsLoadedInBrowser && _fonts.Count > 0)
+            {
+                _fontsLoadedInBrowser = true;
+                foreach (var font in _fonts)
+                {
+                    if (!string.IsNullOrWhiteSpace(font.GoogleFontsUrl))
+                    {
+                        await _module.InvokeVoidAsync("loadGoogleFont", font.Name, font.GoogleFontsUrl);
+                    }
+                }
+            }
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    private void HandleSave()
+    {
+        if (!Session.IsAuthenticated)
+        {
+            AuthModal.Open(AuthMode.SignIn, "Sign in to add screens to your Favorites or custom boards.");
+            return;
+        }
+
+        Toasts.Show("Collection picker arrives in Phase 6");
+    }
+
+    private static string Capitalize(string v) =>
+        string.IsNullOrWhiteSpace(v) ? string.Empty : char.ToUpperInvariant(v[0]) + v[1..].ToLowerInvariant();
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { }
+        }
+    }
+}

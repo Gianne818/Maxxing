@@ -1,9 +1,4 @@
-@page "/designs"
-@page "/fonts"
-@page "/animations"
-@page "/palettes"
 @page "/editor"
-@page "/resources"
 @page "/dashboard"
 @page "/admin"
 @inject NavigationManager Nav
@@ -86,12 +81,7 @@
 
     private string SectionTitle => CurrentPath switch
     {
-        "/designs" => "Collection of Designs",
-        "/fonts" => "Collection of Fonts",
-        "/animations" => "Collection of Animation",
-        "/palettes" => "Color Palettes",
         "/editor" => "Design Generator & Editor",
-        "/resources" => "Good Design Websites",
         "/dashboard" => "Personal Dashboard",
         "/admin" => "Admin Studio",
         _ => "UI/UX Maxxing"
@@ -99,12 +89,8 @@
 
     private string SectionSummary => CurrentPath switch
     {
-        "/designs" => "Full browsable catalog sorted by color, theme, mobile/website platform, screen type, and weekly drops arrives in the catalog phase. Test live templates on the landing workbench right now.",
-        "/fonts" => "Full 16-font library with adjustable sample writing, weight previews, and one-click Editor transfer arrives in the catalog phase.",
-        "/animations" => "Interactive Web and App motion showcase with 0.5x/1x playback and copyable CSS snippets arrives in the catalog phase.",
-        "/palettes" => "Mood-filtered color palettes with WCAG contrast checks and live card previews arrive in the catalog phase.",
-        "/editor" => "Full multi-tab Design Generator with Supabase saved designs arrives in the editor phase. The live workbench is ready on the landing page.",
-        "/dashboard" => "Favorites, custom collections, and reference picture uploads backed by Supabase Storage arrive in the dashboard phase.",
+        "/editor" => "Full multi-tab Design Generator with Supabase saved designs arrives in Phase 5. The live workbench is ready on the landing page.",
+        "/dashboard" => "Favorites, custom collections, and reference picture uploads backed by Supabase Storage arrive in Phase 6.",
         "/admin" => "Admin CRUD and weekly drop publishing backed by Supabase RLS arrive in Phase 7.",
         _ => "Curated design sites and resources."
     };

@@ -1,0 +1,322 @@
+<div id="@ElementId"
+     class="tpl-stage @(Compact ? "tpl-stage--compact" : string.Empty) @(IsMobileTemplate ? "tpl-stage--mobile" : string.Empty)"
+     data-ui
+     data-scheme="@Config.ThemeMode"
+     style="@RootStyle">
+
+    <div class="tpl-topbar">
+        <div class="tpl-brand">
+            <span class="tpl-brand-dot" style="background-color: @Config.AccentHex; border-radius: @(Math.Min(RadiusPx, 999))px;"></span>
+            <span>@SafeBrand</span>
+        </div>
+        <div class="tpl-meta-label" style="color: @Config.MutedHex;">
+            <span>@Config.HeadingFont</span>
+        </div>
+    </div>
+
+    @switch (TemplateKey)
+    {
+        case "analytics-ledger":
+            <div class="tpl-body">
+                <h3 class="tpl-h3" style="font-family: @EffectiveHeadingCss;">@SafeHeadline</h3>
+                @if (!Compact)
+                {
+                    <p class="tpl-sub" style="color: @Config.MutedHex;">@SafeSubheadline</p>
+                }
+                <div class="tpl-kpis">
+                    <div class="tpl-metric" style="background-color: @Config.SurfaceHex; border-radius: @(RadiusPx)px;">
+                        <span class="tpl-metric__label" style="color: @Config.MutedHex;">Revenue</span>
+                        <span class="tpl-metric__val">$48,920</span>
+                    </div>
+                    <div class="tpl-metric" style="background-color: @Config.SurfaceHex; border-radius: @(RadiusPx)px;">
+                        <span class="tpl-metric__label" style="color: @Config.MutedHex;">Payouts</span>
+                        <span class="tpl-metric__val">1,420</span>
+                    </div>
+                    <div class="tpl-metric" style="background-color: @Config.SurfaceHex; border-radius: @(RadiusPx)px;">
+                        <span class="tpl-metric__label" style="color: @Config.MutedHex;">Net</span>
+                        <span class="tpl-metric__val">98.4%</span>
+                    </div>
+                </div>
+                <div class="tpl-chart-box" style="background-color: @Config.SurfaceHex; border-radius: @(RadiusPx)px;">
+                    <div class="tpl-chart-head" style="color: @Config.MutedHex;">
+                        <span>Weekly settlement</span>
+                        <strong style="color: @Config.TextHex;">$48,920</strong>
+                    </div>
+                    <div class="tpl-bars">
+                        <div class="tpl-bar-col"><div class="tpl-bar" style="height: 46%; background-color: @Config.PrimaryHex; opacity: 0.35;"></div><span>M</span></div>
+                        <div class="tpl-bar-col"><div class="tpl-bar" style="height: 68%; background-color: @Config.PrimaryHex; opacity: 0.55;"></div><span>T</span></div>
+                        <div class="tpl-bar-col"><div class="tpl-bar" style="height: 92%; background-color: @Config.AccentHex;"></div><span>W</span></div>
+                        <div class="tpl-bar-col"><div class="tpl-bar" style="height: 60%; background-color: @Config.PrimaryHex; opacity: 0.55;"></div><span>T</span></div>
+                        <div class="tpl-bar-col"><div class="tpl-bar" style="height: 78%; background-color: @Config.PrimaryHex; opacity: 0.72;"></div><span>F</span></div>
+                    </div>
+                </div>
+            </div>
+            break;
+
+        case "split-auth":
+            <div class="tpl-body tpl-split-2">
+                <div class="tpl-split-form">
+                    <h3 class="tpl-h3" style="font-family: @EffectiveHeadingCss;">@SafeHeadline</h3>
+                    @if (!Compact)
+                    {
+                        <p class="tpl-sub" style="color: @Config.MutedHex;">@SafeSubheadline</p>
+                    }
+                    <div class="tpl-mock-field" style="background-color: @Config.SurfaceHex; border-radius: @(RadiusPx)px; color: @Config.MutedHex;">studio@atelier.design</div>
+                    <div class="tpl-mock-field" style="background-color: @Config.SurfaceHex; border-radius: @(RadiusPx)px; color: @Config.MutedHex;">••••••••••••</div>
+                    <span class="tpl-btn-primary" style="background-color: @Config.PrimaryHex; color: @Config.BgHex; border-radius: @(RadiusPx)px;">@SafePrimaryCta</span>
+                </div>
+                <div class="tpl-split-media" style="border-radius: @(RadiusPx + 2)px;">
+                    <img src="@ImageSrc" alt="@ImageAlt" loading="lazy" />
+                </div>
+            </div>
+            break;
+
+        case "tiered-pricing":
+            <div class="tpl-body">
+                <h3 class="tpl-h3" style="font-family: @EffectiveHeadingCss;">@SafeHeadline</h3>
+                @if (!Compact)
+                {
+                    <p class="tpl-sub" style="color: @Config.MutedHex;">@SafeSubheadline</p>
+                }
+                <div class="tpl-pricing-grid">
+                    <div class="tpl-tier" style="background-color: @Config.SurfaceHex; border-radius: @(RadiusPx)px;">
+                        <span class="tpl-tier__name" style="color: @Config.MutedHex;">Solo</span>
+                        <span class="tpl-tier__price">$0</span>
+                        <span class="tpl-tier__note" style="color: @Config.MutedHex;">3 boards</span>
+                    </div>
+                    <div class="tpl-tier tpl-tier--featured" style="background-color: @Config.PrimaryHex; color: @Config.BgHex; border-radius: @(RadiusPx)px;">
+                        <span class="tpl-tier__name" style="color: @Config.AccentHex;">Studio</span>
+                        <span class="tpl-tier__price">$19</span>
+                        <span class="tpl-tier__cta" style="background-color: @Config.AccentHex; color: @AccentInkHex; border-radius: @(Math.Min(RadiusPx, 6))px;">@SafePrimaryCta</span>
+                    </div>
+                    <div class="tpl-tier" style="background-color: @Config.SurfaceHex; border-radius: @(RadiusPx)px;">
+                        <span class="tpl-tier__name" style="color: @Config.MutedHex;">Agency</span>
+                        <span class="tpl-tier__price">$49</span>
+                        <span class="tpl-tier__note" style="color: @Config.MutedHex;">Shared seats</span>
+                    </div>
+                </div>
+            </div>
+            break;
+
+        case "creative-portfolio":
+            <div class="tpl-body">
+                <h3 class="tpl-h3" style="font-family: @EffectiveHeadingCss;">@SafeHeadline</h3>
+                @if (!Compact)
+                {
+                    <p class="tpl-sub" style="color: @Config.MutedHex;">@SafeSubheadline</p>
+                }
+                <div class="tpl-index-rows">
+                    <div class="tpl-index-row" style="border-color: color-mix(in srgb, @Config.TextHex 14%, transparent);">
+                        <span style="color: @Config.AccentHex;">01</span>
+                        <span>Nordic Timber Pavilion</span>
+                        <span style="color: @Config.MutedHex;">2026</span>
+                    </div>
+                    <div class="tpl-index-row" style="border-color: color-mix(in srgb, @Config.TextHex 14%, transparent);">
+                        <span style="color: @Config.AccentHex;">02</span>
+                        <span>Zurich Print Monograph</span>
+                        <span style="color: @Config.MutedHex;">2025</span>
+                    </div>
+                </div>
+                <div class="tpl-media-wide" style="border-radius: @(RadiusPx)px;">
+                    <img src="@ImageSrc" alt="@ImageAlt" loading="lazy" />
+                </div>
+            </div>
+            break;
+
+        case "minimal-ecommerce":
+            <div class="tpl-body tpl-split-2">
+                <div class="tpl-split-media" style="border-radius: @(RadiusPx + 2)px;">
+                    <img src="@ImageSrc" alt="@ImageAlt" loading="lazy" />
+                </div>
+                <div class="tpl-split-form">
+                    <span class="tpl-chip-inline" style="background-color: @Config.SurfaceHex; color: @Config.MutedHex; border-radius: @(RadiusPx)px;">Edition 04</span>
+                    <h3 class="tpl-h3" style="font-family: @EffectiveHeadingCss;">@SafeHeadline</h3>
+                    <div class="tpl-price-line">$185.00</div>
+                    <span class="tpl-btn-primary" style="background-color: @Config.PrimaryHex; color: @Config.BgHex; border-radius: @(RadiusPx)px;">@SafePrimaryCta</span>
+                </div>
+            </div>
+            break;
+
+        case "ai-workspace":
+            <div class="tpl-body">
+                <h3 class="tpl-h3" style="font-family: @EffectiveHeadingCss;">@SafeHeadline</h3>
+                <div class="tpl-prompt-bar" style="background-color: @Config.SurfaceHex; border-radius: @(RadiusPx)px;">
+                    <span style="color: @Config.MutedHex;">&gt; Generate editorial light tokens with brass accent</span>
+                    <span class="tpl-btn-sm" style="background-color: @Config.AccentHex; color: @AccentInkHex; border-radius: @(Math.Min(RadiusPx, 6))px;">@SafePrimaryCta</span>
+                </div>
+                <div class="tpl-code-preview" style="background-color: @Config.SurfaceHex; border-radius: @(RadiusPx)px;">
+                    <div style="color: @Config.AccentHex;">+ --ui-bg: @Config.BgHex;</div>
+                    <div>+ --ui-font: '@Config.HeadingFont';</div>
+                    <div style="color: @Config.MutedHex;">// Contrast check passed</div>
+                </div>
+            </div>
+            break;
+
+        case "mobile-wallet":
+            <div class="tpl-mobile-shell" style="border-color: color-mix(in srgb, @Config.TextHex 16%, transparent); border-radius: @(Math.Max(RadiusPx + 8, 16))px;">
+                <h3 class="tpl-h3-sm" style="font-family: @EffectiveHeadingCss;">@SafeHeadline</h3>
+                <div class="tpl-wallet-card" style="background-color: @Config.PrimaryHex; color: @Config.BgHex; border-radius: @(RadiusPx)px;">
+                    <span style="font-size: 11px; opacity: 0.78;">Available balance</span>
+                    <div class="tpl-wallet-num">$12,480.50</div>
+                    <span class="tpl-btn-sm" style="background-color: @Config.AccentHex; color: @AccentInkHex; border-radius: @(Math.Max(RadiusPx - 4, 4))px;">@SafePrimaryCta</span>
+                </div>
+                <div class="tpl-tx-row" style="background-color: @Config.SurfaceHex; border-radius: @(Math.Max(RadiusPx - 4, 4))px;">
+                    <span>Client Retainer</span>
+                    <strong>+$2,400</strong>
+                </div>
+            </div>
+            break;
+
+        case "mobile-onboarding":
+            <div class="tpl-mobile-shell" style="border-color: color-mix(in srgb, @Config.TextHex 16%, transparent); border-radius: @(Math.Max(RadiusPx + 8, 16))px;">
+                <div class="tpl-mobile-img" style="border-radius: @(Math.Max(RadiusPx - 2, 6))px;">
+                    <img src="@ImageSrc" alt="@ImageAlt" loading="lazy" />
+                </div>
+                <h3 class="tpl-h3-sm" style="font-family: @EffectiveHeadingCss;">@SafeHeadline</h3>
+                @if (!Compact)
+                {
+                    <p class="tpl-sub-sm" style="color: @Config.MutedHex;">@SafeSubheadline</p>
+                }
+                <div class="tpl-mobile-foot">
+                    <div class="tpl-dots">
+                        <span style="background-color: @Config.AccentHex; width: 16px;"></span>
+                        <span style="background-color: @Config.MutedHex; opacity: 0.4;"></span>
+                        <span style="background-color: @Config.MutedHex; opacity: 0.4;"></span>
+                    </div>
+                    <span class="tpl-btn-sm" style="background-color: @Config.PrimaryHex; color: @Config.BgHex; border-radius: @(RadiusPx)px;">@SafePrimaryCta</span>
+                </div>
+            </div>
+            break;
+
+        case "mobile-fitness":
+            <div class="tpl-mobile-shell" style="border-color: color-mix(in srgb, @Config.TextHex 16%, transparent); border-radius: @(Math.Max(RadiusPx + 8, 16))px;">
+                <div style="display: flex; justify-content: space-between; align-items: baseline;">
+                    <span style="font-size: 12px; color: @Config.MutedHex;">Readiness</span>
+                    <span style="font-size: 22px; font-weight: 700; color: @Config.AccentHex; font-variant-numeric: tabular-nums;">92%</span>
+                </div>
+                <h3 class="tpl-h3-sm" style="font-family: @EffectiveHeadingCss;">@SafeHeadline</h3>
+                <div class="tpl-kpis-2">
+                    <div class="tpl-metric" style="background-color: @Config.SurfaceHex; border-radius: @(Math.Max(RadiusPx - 4, 6))px;">
+                        <span class="tpl-metric__label" style="color: @Config.MutedHex;">Distance</span>
+                        <span class="tpl-metric__val-sm">42.5 km</span>
+                    </div>
+                    <div class="tpl-metric" style="background-color: @Config.SurfaceHex; border-radius: @(Math.Max(RadiusPx - 4, 6))px;">
+                        <span class="tpl-metric__label" style="color: @Config.MutedHex;">Pace</span>
+                        <span class="tpl-metric__val-sm">4:18</span>
+                    </div>
+                </div>
+                <span class="tpl-btn-primary" style="background-color: @Config.AccentHex; color: @AccentInkHex; border-radius: @(RadiusPx)px; text-align: center;">@SafePrimaryCta</span>
+            </div>
+            break;
+
+        case "mobile-passcode":
+            <div class="tpl-mobile-shell" style="border-color: color-mix(in srgb, @Config.TextHex 16%, transparent); border-radius: @(Math.Max(RadiusPx + 8, 16))px; text-align: center;">
+                <h3 class="tpl-h3-sm" style="font-family: @EffectiveHeadingCss;">@SafeHeadline</h3>
+                <div class="tpl-pin-dots">
+                    <span style="background-color: @Config.AccentHex;"></span>
+                    <span style="background-color: @Config.AccentHex;"></span>
+                    <span style="background-color: @Config.AccentHex;"></span>
+                    <span style="background-color: @Config.SurfaceHex;"></span>
+                </div>
+                <div class="tpl-keypad">
+                    @for (var n = 1; n <= 6; n++)
+                    {
+                        <span class="tpl-key" style="background-color: @Config.SurfaceHex;">@n</span>
+                    }
+                </div>
+                <span class="tpl-btn-sm" style="background-color: @Config.PrimaryHex; color: @Config.BgHex; border-radius: @(RadiusPx)px;">@SafePrimaryCta</span>
+            </div>
+            break;
+
+        case "mobile-shop-feed":
+            <div class="tpl-mobile-shell" style="border-color: color-mix(in srgb, @Config.TextHex 16%, transparent); border-radius: @(Math.Max(RadiusPx + 8, 16))px;">
+                <div class="tpl-chip-row">
+                    <span class="tpl-chip-inline" style="background-color: @Config.PrimaryHex; color: @Config.BgHex; border-radius: 999px;">New Drop</span>
+                    <span class="tpl-chip-inline" style="background-color: @Config.SurfaceHex; color: @Config.MutedHex; border-radius: 999px;">Ceramics</span>
+                </div>
+                <div class="tpl-mobile-img" style="border-radius: @(Math.Max(RadiusPx - 2, 6))px;">
+                    <img src="@ImageSrc" alt="@ImageAlt" loading="lazy" />
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                    <h3 class="tpl-h3-sm" style="font-family: @EffectiveHeadingCss; margin: 0;">@SafeHeadline</h3>
+                    <span style="font-weight: 700; font-size: 13px;">$140</span>
+                </div>
+                <span class="tpl-btn-sm" style="background-color: @Config.AccentHex; color: @AccentInkHex; border-radius: @(RadiusPx)px; text-align: center;">@SafePrimaryCta</span>
+            </div>
+            break;
+
+        default: // "saas-editorial" and any custom template_key
+            <div class="tpl-body">
+                <h3 class="tpl-h3" style="font-family: @EffectiveHeadingCss;">@SafeHeadline</h3>
+                @if (!Compact)
+                {
+                    <p class="tpl-sub" style="color: @Config.MutedHex;">@SafeSubheadline</p>
+                }
+                <div class="tpl-cta-row">
+                    <span class="tpl-btn-primary" style="background-color: @Config.PrimaryHex; color: @Config.BgHex; border-radius: @(RadiusPx)px;">@SafePrimaryCta</span>
+                    <span class="tpl-btn-secondary" style="background-color: @Config.SurfaceHex; color: @Config.TextHex; border-radius: @(RadiusPx)px;">@SafeSecondaryCta</span>
+                </div>
+                <div class="tpl-media-wide" style="border-radius: @(RadiusPx + 2)px;">
+                    <img src="@ImageSrc" alt="@ImageAlt" loading="lazy" />
+                </div>
+            </div>
+            break;
+    }
+</div>
+
+@code {
+    [Parameter] public string TemplateKey { get; set; } = "saas-editorial";
+    [Parameter, EditorRequired] public DesignConfig Config { get; set; } = new();
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public string? ElementId { get; set; }
+    [Parameter] public string? HeadingFontCss { get; set; }
+    [Parameter] public string? BodyFontCss { get; set; }
+
+    private int RadiusPx => Math.Clamp(Config.RadiusPx, 0, 28);
+
+    private bool IsMobileTemplate => TemplateKey.StartsWith("mobile-", StringComparison.OrdinalIgnoreCase);
+
+    private string EffectiveHeadingCss => !string.IsNullOrWhiteSpace(HeadingFontCss)
+        ? HeadingFontCss
+        : $"'{Config.HeadingFont}', sans-serif";
+
+    private string EffectiveBodyCss => !string.IsNullOrWhiteSpace(BodyFontCss)
+        ? BodyFontCss
+        : $"'{Config.BodyFont}', sans-serif";
+
+    private string RootStyle =>
+        $"background-color: {Config.BgHex}; color: {Config.TextHex}; accent-color: {Config.AccentHex}; font-family: {EffectiveBodyCss}; border-radius: {RadiusPx + 6}px;";
+
+    private string AccentInkHex =>
+        ColorContrastHelper.CalculateRatio("#181715", Config.AccentHex)
+            >= ColorContrastHelper.CalculateRatio("#FFFFFF", Config.AccentHex)
+            ? "#181715"
+            : "#FFFFFF";
+
+    private string SafeBrand => string.IsNullOrWhiteSpace(Config.BrandName) ? "Studio Specimen" : Config.BrandName;
+    private string SafeHeadline => string.IsNullOrWhiteSpace(Config.Headline) ? "Interface Architecture" : Config.Headline;
+    private string SafeSubheadline => string.IsNullOrWhiteSpace(Config.Subheadline)
+        ? "Balanced contrast, structured hierarchy, and ready tokens."
+        : Config.Subheadline;
+    private string SafePrimaryCta => string.IsNullOrWhiteSpace(Config.PrimaryCta) ? "Get started" : Config.PrimaryCta;
+    private string SafeSecondaryCta => string.IsNullOrWhiteSpace(Config.SecondaryCta) ? "Learn more" : Config.SecondaryCta;
+
+    private string ImageSrc
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(Config.ImagePath))
+            {
+                return "/images/arch-1081.jpg";
+            }
+
+            return Config.ImagePath.StartsWith("/") || Config.ImagePath.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                ? Config.ImagePath
+                : "/" + Config.ImagePath.TrimStart('/');
+        }
+    }
+
+    private string ImageAlt => string.IsNullOrWhiteSpace(Config.ImageAlt)
+        ? "Minimalist architectural UI specimen plate"
+        : Config.ImageAlt;
+}

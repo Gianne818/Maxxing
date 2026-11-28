@@ -111,30 +111,94 @@ export function playMotionDemo(element, demoKey, speed = 1) {
   if (!element || prefersReducedMotion()) return;
   const durScale = speed > 0 ? 1 / speed : 1;
 
-  if (demoKey === "spring-card-lift") {
-    animate(
-      element,
-      { transform: ["translateY(0px) scale(1)", "translateY(-8px) scale(1.06)", "translateY(0px) scale(1)"] },
-      { type: "spring", bounce: 0.25, duration: 0.45 * durScale }
-    );
-  } else if (demoKey === "shutter-clip") {
-    animate(
-      element,
-      { clipPath: ["inset(0 0 100% 0)", "inset(0 0 0% 0)"], opacity: [0.4, 1] },
-      { duration: 0.55 * durScale, ease: [0.76, 0, 0.24, 1] }
-    );
-  } else if (demoKey === "pill-tab-glide") {
-    animate(
-      element,
-      { transform: ["translateX(0px)", "translateX(56px)", "translateX(0px)"] },
-      { type: "spring", bounce: 0.18, duration: 0.6 * durScale }
-    );
-  } else {
-    animate(
-      element,
-      { transform: ["translateY(16px)", "translateY(0px)"], opacity: [0.2, 1] },
-      { duration: 0.35 * durScale, ease: [0.22, 1, 0.36, 1] }
-    );
+  switch (demoKey) {
+    case "spring-card":
+    case "spring-card-lift":
+      animate(
+        element,
+        { transform: ["translateY(0px) scale(1)", "translateY(-8px) scale(1.06)", "translateY(0px) scale(1)"] },
+        { type: "spring", bounce: 0.25, duration: 0.45 * durScale }
+      );
+      break;
+    case "shutter-reveal":
+    case "shutter-clip":
+      animate(
+        element,
+        { clipPath: ["inset(0 0 100% 0)", "inset(0 0 0% 0)"], opacity: [0.35, 1] },
+        { duration: 0.52 * durScale, ease: [0.76, 0, 0.24, 1] }
+      );
+      break;
+    case "tab-slide":
+    case "pill-tab-glide":
+      animate(
+        element,
+        { transform: ["translateX(0px)", "translateX(56px)", "translateX(0px)"] },
+        { type: "spring", bounce: 0.18, duration: 0.6 * durScale }
+      );
+      break;
+    case "magnetic-nudge":
+      animate(
+        element,
+        { transform: ["translateX(0px)", "translateX(14px)", "translateX(0px)"] },
+        { type: "spring", bounce: 0.22, duration: 0.42 * durScale }
+      );
+      break;
+    case "skeleton-shimmer":
+      animate(
+        element,
+        { transform: ["translateX(-36px)", "translateX(36px)", "translateX(0px)"], opacity: [0.45, 1, 0.75, 1] },
+        { duration: 0.85 * durScale, ease: [0.4, 0, 0.2, 1] }
+      );
+      break;
+    case "modal-rise":
+      animate(
+        element,
+        { transform: ["translateY(14px) scale(0.95)", "translateY(0px) scale(1)"], opacity: [0.25, 1] },
+        { duration: 0.38 * durScale, ease: [0.22, 1, 0.36, 1] }
+      );
+      break;
+    case "sheet-snap":
+      animate(
+        element,
+        { transform: ["translateY(26px)", "translateY(0px)"], opacity: [0.5, 1] },
+        { duration: 0.44 * durScale, ease: [0.32, 0.72, 0, 1] }
+      );
+      break;
+    case "refresh-orb":
+      animate(
+        element,
+        { transform: ["scale(0.84) rotate(0deg)", "scale(1.14) rotate(180deg)", "scale(1) rotate(360deg)"] },
+        { duration: 0.72 * durScale, ease: [0.22, 1, 0.36, 1] }
+      );
+      break;
+    case "toggle-detent":
+      animate(
+        element,
+        { transform: ["translateX(0px)", "translateX(34px)", "translateX(0px)"] },
+        { type: "spring", bounce: 0.28, duration: 0.5 * durScale }
+      );
+      break;
+    case "stagger-cascade":
+      animate(
+        element,
+        { transform: ["translateY(12px)", "translateY(-4px)", "translateY(0px)"], opacity: [0.3, 1] },
+        { duration: 0.46 * durScale, ease: [0.22, 1, 0.36, 1] }
+      );
+      break;
+    case "press-detent":
+      animate(
+        element,
+        { transform: ["scale(1)", "scale(0.92)", "scale(1)"] },
+        { type: "spring", bounce: 0.2, duration: 0.32 * durScale }
+      );
+      break;
+    default: // toast-settle, toast-stack
+      animate(
+        element,
+        { transform: ["translateY(16px) scale(0.96)", "translateY(0px) scale(1)"], opacity: [0.25, 1] },
+        { duration: 0.36 * durScale, ease: [0.22, 1, 0.36, 1] }
+      );
+      break;
   }
 }
 
@@ -242,11 +306,22 @@ export function initHoverIcons(scopeElement) {
         };
       }
 
-      if (name === "shield" || name === "user") {
+      if (name === "shield" || name === "user" || name === "sparkles") {
         const part = svg.querySelector('[data-part]');
         if (part) animate(part, { scale: 1.08 }, { type: "spring", bounce: 0.2, duration: 0.26 });
         return () => {
           if (part) animate(part, { scale: 1 }, { type: "spring", bounce: 0.15, duration: 0.22 });
+        };
+      }
+
+      if (name === "code") {
+        const right = svg.querySelector('[data-part="right"]');
+        const left = svg.querySelector('[data-part="left"]');
+        if (right) animate(right, { x: 1.5 }, { type: "spring", bounce: 0.2, duration: 0.26 });
+        if (left) animate(left, { x: -1.5 }, { type: "spring", bounce: 0.2, duration: 0.26 });
+        return () => {
+          if (right) animate(right, { x: 0 }, { type: "spring", bounce: 0.15, duration: 0.22 });
+          if (left) animate(left, { x: 0 }, { type: "spring", bounce: 0.15, duration: 0.22 });
         };
       }
 

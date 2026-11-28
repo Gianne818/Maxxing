@@ -16,6 +16,7 @@
         <a class="nav-link" href="/animations">Animations</a>
         <a class="nav-link" href="/palettes">Palettes</a>
         <a class="nav-link" href="/editor">Editor</a>
+        <a class="nav-link" href="/resources">Resources</a>
         @if (Session.IsAuthenticated)
         {
             <a class="nav-link" href="/dashboard">Dashboard</a>
@@ -111,6 +112,7 @@
         <a href="/animations" @onclick="CloseMenu">Animations</a>
         <a href="/palettes" @onclick="CloseMenu">Palettes</a>
         <a href="/editor" @onclick="CloseMenu">Editor</a>
+        <a href="/resources" @onclick="CloseMenu">Resources</a>
         <a href="/dashboard" @onclick="CloseMenu">Dashboard</a>
         @if (Session.IsAdmin)
         {
