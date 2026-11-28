@@ -1,0 +1,303 @@
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+using UiUxMaxxing.Models;
+using PostgrestOperator = Supabase.Postgrest.Constants.Operator;
+
+namespace UiUxMaxxing.Services;
+
+/// <summary>
+/// Manages Design Editor configuration cloning, Supabase saved_designs CRUD,
+/// and sanitized standalone HTML/CSS export across all 12 templates.
+/// </summary>
+public sealed partial class EditorService
+{
+    private readonly SupabaseClientFactory _clientFactory;
+    private readonly SupabaseSessionService _session;
+    private readonly ILogger<EditorService> _logger;
+
+    public EditorService(
+        SupabaseClientFactory clientFactory,
+        SupabaseSessionService session,
+        ILogger<EditorService> logger)
+    {
+        _clientFactory = clientFactory;
+        _session = session;
+        _logger = logger;
+    }
+
+    public static DesignConfig CloneConfig(DesignConfig src) => new()
+    {
+        BrandName = src.BrandName,
+        Headline = src.Headline,
+        Subheadline = src.Subheadline,
+        PrimaryCta = src.PrimaryCta,
+        SecondaryCta = src.SecondaryCta,
+        HeadingFont = src.HeadingFont,
+        BodyFont = src.BodyFont,
+        BgHex = SanitizeHexColor(src.BgHex, "#E8E8E3"),
+        SurfaceHex = SanitizeHexColor(src.SurfaceHex, "#DCDCD6"),
+        PrimaryHex = SanitizeHexColor(src.PrimaryHex, "#181715"),
+        AccentHex = SanitizeHexColor(src.AccentHex, "#BFB21A"),
+        TextHex = SanitizeHexColor(src.TextHex, "#181715"),
+        MutedHex = SanitizeHexColor(src.MutedHex, "#43423D"),
+        RadiusPx = Math.Clamp(src.RadiusPx, 0, 28),
+        ThemeMode = string.Equals(src.ThemeMode, "dark", StringComparison.OrdinalIgnoreCase) ? "dark" : "light",
+        ImagePath = src.ImagePath,
+        ImageAlt = src.ImageAlt
+    };
+
+    public async Task<IReadOnlyList<SavedDesignRecord>> GetUserSavedDesignsAsync()
+    {
+        if (!_session.IsAuthenticated || _session.UserId is null)
+        {
+            return [];
+        }
+
+        try
+        {
+            var client = await _clientFactory.GetClientAsync();
+            var res = await client
+                .From<SavedDesignRecord>()
+                .Filter("user_id", PostgrestOperator.Equals, _session.UserId.Value.ToString())
+                .Get();
+
+            return res.Models
+                .OrderByDescending(s => s.UpdatedAt)
+                .ThenBy(s => s.Title, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to load saved designs for user {UserId}", _session.UserId);
+            return [];
+        }
+    }
+
+    public async Task<SavedDesignRecord?> GetSavedDesignByIdAsync(Guid id)
+    {
+        if (!_session.IsAuthenticated || _session.UserId is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var client = await _clientFactory.GetClientAsync();
+            return await client
+                .From<SavedDesignRecord>()
+                .Filter("id", PostgrestOperator.Equals, id.ToString())
+                .Single();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Saved design {SavedId} could not be fetched.", id);
+            return null;
+        }
+    }
+
+    public async Task<SavedDesignRecord> SaveDesignAsync(
+        Guid? existingId,
+        Guid? baseDesignId,
+        string title,
+        string templateKey,
+        DesignConfig config)
+    {
+        if (!_session.IsAuthenticated || _session.UserId is null)
+        {
+            throw new InvalidOperationException("Sign in to save designs to your account.");
+        }
+
+        var cleanTitle = string.IsNullOrWhiteSpace(title) ? "Untitled Design" : title.Trim();
+        if (cleanTitle.Length > 120)
+        {
+            cleanTitle = cleanTitle[..120];
+        }
+
+        var sanitizedConfig = CloneConfig(config);
+        var now = DateTimeOffset.UtcNow;
+        var client = await _clientFactory.GetClientAsync();
+
+        var record = new SavedDesignRecord
+        {
+            Id = existingId ?? Guid.Empty,
+            UserId = _session.UserId.Value,
+            BaseDesignId = baseDesignId,
+            Title = cleanTitle,
+            TemplateKey = string.IsNullOrWhiteSpace(templateKey) ? "saas-editorial" : templateKey.Trim(),
+            EditorConfig = sanitizedConfig,
+            UpdatedAt = now,
+            CreatedAt = now
+        };
+
+        var response = existingId.HasValue
+            ? await client.From<SavedDesignRecord>().Update(record)
+            : await client.From<SavedDesignRecord>().Insert(record);
+
+        return response.Models.FirstOrDefault() ?? record;
+    }
+
+    public async Task DeleteSavedDesignAsync(Guid id)
+    {
+        if (!_session.IsAuthenticated || _session.UserId is null)
+        {
+            throw new InvalidOperationException("Sign in to manage saved designs.");
+        }
+
+        var client = await _clientFactory.GetClientAsync();
+        await client
+            .From<SavedDesignRecord>()
+            .Filter("id", PostgrestOperator.Equals, id.ToString())
+            .Delete();
+    }
+
+    public static string SanitizeHexColor(string? value, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return fallback;
+        }
+
+        var trimmed = value.Trim();
+        return HexColorRegex().IsMatch(trimmed) ? trimmed.ToUpperInvariant() : fallback;
+    }
+
+    public static string BuildSafeFileName(string? title, string extension)
+    {
+        var raw = string.IsNullOrWhiteSpace(title) ? "uiux-maxxing-design" : title.Trim().ToLowerInvariant();
+        var slug = NonFileNameCharsRegex().Replace(raw, "-").Trim('-');
+        if (string.IsNullOrEmpty(slug))
+        {
+            slug = "uiux-maxxing-design";
+        }
+
+        var cleanExt = extension.TrimStart('.');
+        return $"{slug}.{cleanExt}";
+    }
+
+    public static string BuildStandaloneHtml(
+        string title,
+        string templateKey,
+        DesignConfig rawConfig,
+        FontRecord? headingFont,
+        FontRecord? bodyFont)
+    {
+        var c = CloneConfig(rawConfig);
+        var headingCss = !string.IsNullOrWhiteSpace(headingFont?.Family)
+            ? headingFont.Family
+            : $"'{WebUtility.HtmlEncode(c.HeadingFont)}', sans-serif";
+        var bodyCss = !string.IsNullOrWhiteSpace(bodyFont?.Family)
+            ? bodyFont.Family
+            : $"'{WebUtility.HtmlEncode(c.BodyFont)}', sans-serif";
+
+        var tokens = CatalogService.BuildDesignCssTokens(c, headingCss, bodyCss);
+        var encodedTitle = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(title) ? c.BrandName : title);
+        var brand = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(c.BrandName) ? "Studio Specimen" : c.BrandName);
+        var headline = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(c.Headline) ? "Interface Architecture" : c.Headline);
+        var subheadline = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(c.Subheadline) ? string.Empty : c.Subheadline);
+        var primaryCta = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(c.PrimaryCta) ? "Get started" : c.PrimaryCta);
+        var secondaryCta = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(c.SecondaryCta) ? "Learn more" : c.SecondaryCta);
+
+        var accentInk = ColorContrastHelper.CalculateRatio("#181715", c.AccentHex)
+            >= ColorContrastHelper.CalculateRatio("#FFFFFF", c.AccentHex)
+            ? "#181715"
+            : "#FFFFFF";
+
+        var isMobile = templateKey.StartsWith("mobile-", StringComparison.OrdinalIgnoreCase);
+
+        var sb = new StringBuilder();
+        sb.AppendLine("<!DOCTYPE html>");
+        sb.AppendLine("<html lang=\"en\">");
+        sb.AppendLine("<head>");
+        sb.AppendLine("  <meta charset=\"utf-8\">");
+        sb.AppendLine("  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">");
+        sb.AppendLine($"  <title>{encodedTitle}</title>");
+
+        if (!string.IsNullOrWhiteSpace(headingFont?.GoogleFontsUrl))
+        {
+            sb.AppendLine($"  <link rel=\"stylesheet\" href=\"{WebUtility.HtmlEncode(headingFont.GoogleFontsUrl)}\">");
+        }
+        if (!string.IsNullOrWhiteSpace(bodyFont?.GoogleFontsUrl)
+            && !string.Equals(bodyFont.GoogleFontsUrl, headingFont?.GoogleFontsUrl, StringComparison.OrdinalIgnoreCase))
+        {
+            sb.AppendLine($"  <link rel=\"stylesheet\" href=\"{WebUtility.HtmlEncode(bodyFont.GoogleFontsUrl)}\">");
+        }
+
+        sb.AppendLine("  <style>");
+        sb.AppendLine(tokens);
+        sb.AppendLine("    * { box-sizing: border-box; }");
+        sb.AppendLine("    body { margin: 0; font-family: var(--ui-font-body); background: var(--ui-bg); color: var(--ui-text); padding: 40px 20px; }");
+        sb.AppendLine($"    .stage {{ max-width: {(isMobile ? "390px" : "920px")}; margin: 0 auto; background: var(--ui-bg); border: 1px solid rgba(127,127,127,0.2); border-radius: calc(var(--ui-radius) + 6px); padding: 28px; }}");
+        sb.AppendLine("    .topbar { display: flex; justify-content: space-between; align-items: center; padding-bottom: 14px; border-bottom: 1px solid rgba(127,127,127,0.18); font-size: 14px; font-weight: 600; margin-bottom: 24px; }");
+        sb.AppendLine("    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 999px; background: var(--ui-accent); margin-right: 8px; }");
+        sb.AppendLine("    h1 { font-family: var(--ui-font-display); font-size: clamp(1.85rem, 4.5vw, 3.25rem); line-height: 1.02; letter-spacing: -0.03em; margin: 0 0 12px; }");
+        sb.AppendLine("    .sub { font-size: 17px; line-height: 1.5; color: var(--ui-muted); margin: 0 0 24px; max-width: 54ch; }");
+        sb.AppendLine("    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 24px; }");
+        sb.AppendLine("    .btn-main { display: inline-block; background: var(--ui-primary); color: var(--ui-bg); text-decoration: none; font-weight: 600; padding: 12px 20px; border-radius: var(--ui-radius); }");
+        sb.AppendLine($"    .btn-accent {{ display: inline-block; background: var(--ui-accent); color: {accentInk}; text-decoration: none; font-weight: 700; padding: 12px 20px; border-radius: var(--ui-radius); }}");
+        sb.AppendLine("    .btn-alt { display: inline-block; background: var(--ui-surface); color: var(--ui-text); text-decoration: none; font-weight: 600; padding: 12px 18px; border-radius: var(--ui-radius); }");
+        sb.AppendLine("    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-top: 18px; }");
+        sb.AppendLine("    .card { background: var(--ui-surface); padding: 18px; border-radius: var(--ui-radius); }");
+        sb.AppendLine("    .muted { color: var(--ui-muted); font-size: 13px; }");
+        sb.AppendLine("    .num { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 6px; }");
+        sb.AppendLine("  </style>");
+        sb.AppendLine("</head>");
+        sb.AppendLine("<body>");
+        sb.AppendLine("  <main class=\"stage\">");
+        sb.AppendLine($"    <header class=\"topbar\"><span><span class=\"dot\"></span>{brand}</span><span class=\"muted\">{WebUtility.HtmlEncode(c.HeadingFont)}</span></header>");
+        sb.AppendLine($"    <h1>{headline}</h1>");
+        if (!string.IsNullOrEmpty(subheadline))
+        {
+            sb.AppendLine($"    <p class=\"sub\">{subheadline}</p>");
+        }
+
+        switch (templateKey)
+        {
+            case "analytics-ledger":
+                sb.AppendLine("    <section class=\"grid-3\">");
+                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Revenue</div><div class=\"num\">$48,920</div></div>");
+                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Payouts</div><div class=\"num\">1,420</div></div>");
+                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Retention</div><div class=\"num\">98.4%</div></div>");
+                sb.AppendLine("    </section>");
+                break;
+
+            case "tiered-pricing":
+                sb.AppendLine("    <section class=\"grid-3\">");
+                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Solo</div><div class=\"num\">$0</div></div>");
+                sb.AppendLine($"      <div class=\"card\" style=\"background: var(--ui-primary); color: var(--ui-bg);\"><div>Studio</div><div class=\"num\">$19</div><div style=\"margin-top:12px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div></div>");
+                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Agency</div><div class=\"num\">$49</div></div>");
+                sb.AppendLine("    </section>");
+                break;
+
+            case "mobile-wallet":
+                sb.AppendLine($"    <div class=\"card\" style=\"background: var(--ui-primary); color: var(--ui-bg);\"><div class=\"muted\" style=\"color: inherit; opacity: .78;\">Available balance</div><div class=\"num\">$12,480.50</div><div style=\"margin-top:14px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div></div>");
+                break;
+
+            case "mobile-fitness":
+                sb.AppendLine("    <section class=\"grid-3\">");
+                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Readiness</div><div class=\"num\">92%</div></div>");
+                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Distance</div><div class=\"num\">42.5 km</div></div>");
+                sb.AppendLine("    </section>");
+                sb.AppendLine($"    <div class=\"actions\" style=\"margin-top:18px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div>");
+                break;
+
+            default:
+                sb.AppendLine("    <div class=\"actions\">");
+                sb.AppendLine($"      <a class=\"btn-main\" href=\"#\">{primaryCta}</a>");
+                sb.AppendLine($"      <a class=\"btn-alt\" href=\"#\">{secondaryCta}</a>");
+                sb.AppendLine("    </div>");
+                break;
+        }
+
+        sb.AppendLine("  </main>");
+        sb.AppendLine("</body>");
+        sb.AppendLine("</html>");
+        return sb.ToString();
+    }
+
+    [GeneratedRegex("^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")]
+    private static partial Regex HexColorRegex();
+
+    [GeneratedRegex("[^a-z0-9\\-_]+")]
+    private static partial Regex NonFileNameCharsRegex();
+}

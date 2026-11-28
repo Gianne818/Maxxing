@@ -1,4 +1,3 @@
-@page "/editor"
 @page "/dashboard"
 @page "/admin"
 @inject NavigationManager Nav
@@ -81,7 +80,6 @@
 
     private string SectionTitle => CurrentPath switch
     {
-        "/editor" => "Design Generator & Editor",
         "/dashboard" => "Personal Dashboard",
         "/admin" => "Admin Studio",
         _ => "UI/UX Maxxing"
@@ -89,7 +87,6 @@
 
     private string SectionSummary => CurrentPath switch
     {
-        "/editor" => "Full multi-tab Design Generator with Supabase saved designs arrives in Phase 5. The live workbench is ready on the landing page.",
         "/dashboard" => "Favorites, custom collections, and reference picture uploads backed by Supabase Storage arrive in Phase 6.",
         "/admin" => "Admin CRUD and weekly drop publishing backed by Supabase RLS arrive in Phase 7.",
         _ => "Curated design sites and resources."

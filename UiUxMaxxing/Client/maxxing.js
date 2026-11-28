@@ -56,7 +56,12 @@ export function downloadTextFile(filename, content, mimeType = "text/html;charse
 export async function exportElementToPng(elementId, filename) {
   const node = document.getElementById(elementId);
   if (!node) return false;
-  const dataUrl = await toPng(node, { pixelRatio: 2, cacheBust: true });
+  let dataUrl;
+  try {
+    dataUrl = await toPng(node, { pixelRatio: 2, cacheBust: true });
+  } catch {
+    dataUrl = await toPng(node, { pixelRatio: 2, cacheBust: true, skipFonts: true });
+  }
   const a = document.createElement("a");
   a.href = dataUrl;
   a.download = filename;
@@ -630,4 +635,82 @@ export function initFormValidation(rootEl) {
     },
     true
   );
+}
+
+const rovingBound = new WeakSet();
+
+export function initEditorToolbar(toolbarEl) {
+  if (!toolbarEl || rovingBound.has(toolbarEl)) return;
+  rovingBound.add(toolbarEl);
+
+  // Use native focusgroup when available; install roving tabindex only as fallback
+  if ("focusGroup" in HTMLElement.prototype) return;
+
+  const getItems = () => [...toolbarEl.querySelectorAll("button, a")].filter((el) => !el.hidden);
+  const items = getItems();
+  if (!items.length) return;
+
+  items.forEach((b, idx) => {
+    b.tabIndex = idx === 0 ? 0 : -1;
+  });
+
+  toolbarEl.addEventListener("focusin", ({ target }) => {
+    const current = getItems();
+    if (!current.includes(target)) return;
+    current.forEach((b) => {
+      b.tabIndex = b === target ? 0 : -1;
+    });
+  });
+
+  toolbarEl.addEventListener("keydown", (e) => {
+    const current = getItems();
+    const idx = current.indexOf(document.activeElement);
+    if (idx === -1) return;
+
+    const rtl = getComputedStyle(toolbarEl).direction === "rtl";
+    let nextIdx = -1;
+    if (e.key === "ArrowRight") nextIdx = (idx + (rtl ? -1 : 1) + current.length) % current.length;
+    else if (e.key === "ArrowLeft") nextIdx = (idx + (rtl ? 1 : -1) + current.length) % current.length;
+    else if (e.key === "Home") nextIdx = 0;
+    else if (e.key === "End") nextIdx = current.length - 1;
+
+    if (nextIdx !== -1) {
+      e.preventDefault();
+      current[nextIdx].focus();
+    }
+  });
+}
+
+export function initTabsKeyboard(tablistEl) {
+  if (!tablistEl || rovingBound.has(tablistEl)) return;
+  rovingBound.add(tablistEl);
+
+  const getTabs = () => [...tablistEl.querySelectorAll('[role="tab"]')];
+
+  if (!("focusGroup" in HTMLElement.prototype)) {
+    tablistEl.addEventListener("keydown", (e) => {
+      const tabs = getTabs();
+      const idx = tabs.indexOf(document.activeElement);
+      if (idx === -1) return;
+
+      let nextIdx = -1;
+      if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+      else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+      else if (e.key === "Home") nextIdx = 0;
+      else if (e.key === "End") nextIdx = tabs.length - 1;
+
+      if (nextIdx !== -1) {
+        e.preventDefault();
+        tabs[nextIdx].focus();
+        tabs[nextIdx].click();
+      }
+    });
+  }
+
+  tablistEl.addEventListener("click", (e) => {
+    const tab = e.target.closest('[role="tab"]');
+    if (tab && tab.scrollIntoView) {
+      tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  });
 }

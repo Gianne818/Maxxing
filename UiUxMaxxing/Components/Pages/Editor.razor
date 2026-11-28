@@ -1,0 +1,804 @@
+@page "/editor"
+@page "/editor/{DesignId:guid}"
+@page "/editor/saved/{SavedId:guid}"
+@inject CatalogService Catalog
+@inject EditorService EditorSvc
+@inject SupabaseSessionService Session
+@inject AuthModalService AuthModal
+@inject ToastService Toasts
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<PageTitle>Design Generator &amp; Editor — UI/UX Maxxing</PageTitle>
+
+<section class="editor-page" @ref="_rootRef">
+    <div class="editor-topbar">
+        <div class="editor-title-wrap">
+            <label for="editor-design-title" class="sr-only">Design title</label>
+            <input id="editor-design-title"
+                   type="text"
+                   class="editor-title-input"
+                   placeholder="Untitled remix"
+                   @bind="_designTitle"
+                   @bind:event="oninput" />
+            <span class="cat-chip">@TemplateTitle</span>
+        </div>
+
+        <div class="editor-toolbar"
+             role="toolbar"
+             focusgroup="toolbar wrap"
+             aria-label="Design editor actions"
+             aria-controls="editor-canvas"
+             @ref="_toolbarRef">
+            <div class="editor-toolbar__group" role="group" aria-label="Canvas viewport">
+                <button type="button"
+                        class="editor-tool-btn"
+                        aria-pressed="@(!_mobileViewport ? "true" : "false")"
+                        aria-label="Desktop viewport"
+                        title="Desktop viewport"
+                        @onclick="() => _mobileViewport = false">
+                    <Icon Name="monitor" Size="15" />
+                    <span>Desktop</span>
+                </button>
+                <button type="button"
+                        class="editor-tool-btn"
+                        aria-pressed="@(_mobileViewport ? "true" : "false")"
+                        aria-label="Mobile viewport"
+                        title="Mobile viewport"
+                        @onclick="() => _mobileViewport = true">
+                    <Icon Name="smartphone" Size="15" />
+                    <span>Mobile</span>
+                </button>
+            </div>
+
+            <span class="editor-toolbar__sep" role="separator" aria-orientation="vertical"></span>
+
+            <div class="editor-toolbar__group" role="group" aria-label="Export actions">
+                <button type="button" class="editor-tool-btn" @onclick="CopyCssTokensAsync">
+                    <Icon Name="copy" Size="15" />
+                    <span>Copy CSS</span>
+                </button>
+                <button type="button" class="editor-tool-btn" @onclick="DownloadHtmlAsync">
+                    <Icon Name="code" Size="15" />
+                    <span>HTML + CSS</span>
+                </button>
+                <button type="button" class="editor-tool-btn editor-tool-btn--ink" @onclick="DownloadPngAsync">
+                    <Icon Name="download" Size="15" />
+                    <span>Export PNG</span>
+                </button>
+                <button type="button" class="editor-tool-btn" @onclick="ResetToTemplateDefaults">
+                    <Icon Name="rotate-ccw" Size="15" />
+                    <span>Reset</span>
+                </button>
+            </div>
+
+            <span class="editor-toolbar__sep" role="separator" aria-orientation="vertical"></span>
+
+            <div class="editor-toolbar__group" role="group" aria-label="Save actions">
+                <button type="button"
+                        class="editor-tool-btn editor-tool-btn--accent"
+                        disabled="@_saving"
+                        @onclick="() => SaveDesignAsync(saveAsCopy: false)">
+                    <Icon Name="save" Size="15" />
+                    <span>@(_currentSavedId.HasValue ? (_saving ? "Saving..." : "Update") : (_saving ? "Saving..." : "Save"))</span>
+                </button>
+                @if (_currentSavedId.HasValue)
+                {
+                    <button type="button"
+                            class="editor-tool-btn"
+                            disabled="@_saving"
+                            @onclick="() => SaveDesignAsync(saveAsCopy: true)">
+                        <span>Save copy</span>
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+
+    <p role="status" class="sr-only">@_liveStatus</p>
+
+    @if (_loading)
+    {
+        <div class="empty-state">
+            <p>Loading Design Generator...</p>
+        </div>
+    }
+    else
+    {
+        <div class="editor-workspace">
+            <aside class="editor-inspector" aria-label="Design inspector">
+                <div class="editor-tablist"
+                     role="tablist"
+                     focusgroup="tablist nomemory"
+                     aria-label="Editor inspector panels"
+                     @ref="_tablistRef">
+                    <button type="button" role="tab" id="tab-template" class="editor-tab"
+                            aria-selected="@(_activeTab == "template" ? "true" : "false")"
+                            @onclick='() => _activeTab = "template"'>
+                        <Icon Name="layers" Size="14" />
+                        <span>Template</span>
+                    </button>
+                    <button type="button" role="tab" id="tab-type" class="editor-tab"
+                            aria-selected="@(_activeTab == "type" ? "true" : "false")"
+                            @onclick='() => _activeTab = "type"'>
+                        <Icon Name="type" Size="14" />
+                        <span>Type</span>
+                    </button>
+                    <button type="button" role="tab" id="tab-colors" class="editor-tab"
+                            aria-selected="@(_activeTab == "colors" ? "true" : "false")"
+                            @onclick='() => _activeTab = "colors"'>
+                        <Icon Name="palette" Size="14" />
+                        <span>Colors</span>
+                    </button>
+                    <button type="button" role="tab" id="tab-copy" class="editor-tab"
+                            aria-selected="@(_activeTab == "copy" ? "true" : "false")"
+                            @onclick='() => _activeTab = "copy"'>
+                        <Icon Name="sliders" Size="14" />
+                        <span>Copy</span>
+                    </button>
+                    <button type="button" role="tab" id="tab-saved" class="editor-tab"
+                            aria-selected="@(_activeTab == "saved" ? "true" : "false")"
+                            @onclick='() => _activeTab = "saved"'>
+                        <Icon Name="heart" Size="14" />
+                        <span>Saved</span>
+                    </button>
+                </div>
+
+                <div role="tabpanel" aria-labelledby="tab-template" hidden="@(_activeTab != "template")">
+                    <div class="editor-tabpanel">
+                        <div class="editor-section-label">
+                            <span>Select base design (@_designs.Count)</span>
+                            <label style="display: inline-flex; align-items: center; gap: 5px; font-weight: 500; text-transform: none; letter-spacing: 0;">
+                                <input type="checkbox" @bind="_keepThemeAndFontsOnSwitch" />
+                                <span>Keep style</span>
+                            </label>
+                        </div>
+
+                        <div class="editor-choice-list">
+                            @foreach (var design in _designs)
+                            {
+                                var active = design.TemplateKey == _templateKey;
+                                <button type="button"
+                                        class="editor-choice-btn @(active ? "is-active" : string.Empty)"
+                                        @onclick="() => SelectTemplate(design)">
+                                    <div>
+                                        <div style="font-weight: 600;">@design.Title</div>
+                                        <div style="font-size: 0.75rem; color: var(--muted);">
+                                            @(design.Platform == "mobile" ? "Mobile" : "Website") · @design.ScreenType
+                                        </div>
+                                    </div>
+                                    @if (design.IsWeeklyDrop)
+                                    {
+                                        <span class="cat-chip cat-chip--accent">Drop</span>
+                                    }
+                                </button>
+                            }
+                        </div>
+
+                        <div class="editor-section-label" style="margin-top: 6px;">
+                            <span>Specimen image</span>
+                        </div>
+                        <div class="editor-image-grid">
+                            @foreach (var img in SpecimenImages)
+                            {
+                                var active = string.Equals(_config.ImagePath, img.Path, StringComparison.OrdinalIgnoreCase);
+                                <button type="button"
+                                        class="editor-image-thumb @(active ? "is-active" : string.Empty)"
+                                        aria-label="Select image @img.Alt"
+                                        @onclick="() => SetSpecimenImage(img.Path, img.Alt)">
+                                    <img src="@img.Path" alt="@img.Alt" loading="lazy" />
+                                </button>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <div role="tabpanel" aria-labelledby="tab-type" hidden="@(_activeTab != "type")">
+                    <div class="editor-tabpanel">
+                        <div class="editor-section-label"><span>Heading font (@_config.HeadingFont)</span></div>
+                        <div class="editor-choice-list">
+                            @foreach (var font in _fonts)
+                            {
+                                var active = string.Equals(_config.HeadingFont, font.Name, StringComparison.OrdinalIgnoreCase);
+                                <button type="button"
+                                        class="editor-choice-btn @(active ? "is-active" : string.Empty)"
+                                        @onclick="() => _config.HeadingFont = font.Name">
+                                    <span style="font-family: @font.Family; font-size: 1rem;">@font.Name</span>
+                                    <span class="cat-chip">@font.Category</span>
+                                </button>
+                            }
+                        </div>
+
+                        <div class="editor-section-label" style="margin-top: 6px;"><span>Body font</span></div>
+                        <select class="filter-select" aria-label="Select body font" @bind="_config.BodyFont">
+                            @foreach (var font in _fonts)
+                            {
+                                <option value="@font.Name">@font.Name (@font.Category)</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+
+                <div role="tabpanel" aria-labelledby="tab-colors" hidden="@(_activeTab != "colors")">
+                    <div class="editor-tabpanel">
+                        <div class="editor-section-label">
+                            <span>Harmonious palettes (@_palettes.Count)</span>
+                            <div style="display: inline-flex; gap: 4px;">
+                                <button type="button" class="cat-btn-sm @(_config.ThemeMode == "light" ? "cat-btn-sm--ink" : string.Empty)" @onclick='() => FlipTheme("light")'>Light</button>
+                                <button type="button" class="cat-btn-sm @(_config.ThemeMode == "dark" ? "cat-btn-sm--ink" : string.Empty)" @onclick='() => FlipTheme("dark")'>Dark</button>
+                            </div>
+                        </div>
+
+                        <div class="editor-palette-grid">
+                            @foreach (var p in _palettes)
+                            {
+                                var active = string.Equals(_config.BgHex, p.BgHex, StringComparison.OrdinalIgnoreCase)
+                                    && string.Equals(_config.AccentHex, p.AccentHex, StringComparison.OrdinalIgnoreCase);
+                                <button type="button"
+                                        class="editor-palette-btn @(active ? "is-active" : string.Empty)"
+                                        @onclick="() => ApplyPalette(p)">
+                                    <span>@p.Name</span>
+                                    <div class="editor-palette-dots">
+                                        <span style="background-color: @p.BgHex;"></span>
+                                        <span style="background-color: @p.SurfaceHex;"></span>
+                                        <span style="background-color: @p.PrimaryHex;"></span>
+                                        <span style="background-color: @p.AccentHex;"></span>
+                                        <span style="background-color: @p.TextHex;"></span>
+                                    </div>
+                                </button>
+                            }
+                        </div>
+
+                        <div class="editor-section-label" style="margin-top: 6px;">
+                            <span>Manual colors</span>
+                            <span class="wcag-badge">@ContrastLabel</span>
+                        </div>
+
+                        <div class="editor-color-grid">
+                            <div class="editor-color-field">
+                                <label class="editor-label" for="col-bg" style="font-size: 0.75rem; font-weight: 600;">Background</label>
+                                <div class="editor-color-row">
+                                    <input id="col-bg" type="color" class="editor-color-picker" value="@_config.BgHex" @oninput="e => UpdateHex(v => _config.BgHex = v, e.Value?.ToString(), _config.BgHex)" />
+                                    <input type="text" class="editor-hex-input" aria-label="Background hex" value="@_config.BgHex" @onchange="e => UpdateHex(v => _config.BgHex = v, e.Value?.ToString(), _config.BgHex)" />
+                                </div>
+                            </div>
+                            <div class="editor-color-field">
+                                <label class="editor-label" for="col-surface" style="font-size: 0.75rem; font-weight: 600;">Surface</label>
+                                <div class="editor-color-row">
+                                    <input id="col-surface" type="color" class="editor-color-picker" value="@_config.SurfaceHex" @oninput="e => UpdateHex(v => _config.SurfaceHex = v, e.Value?.ToString(), _config.SurfaceHex)" />
+                                    <input type="text" class="editor-hex-input" aria-label="Surface hex" value="@_config.SurfaceHex" @onchange="e => UpdateHex(v => _config.SurfaceHex = v, e.Value?.ToString(), _config.SurfaceHex)" />
+                                </div>
+                            </div>
+                            <div class="editor-color-field">
+                                <label class="editor-label" for="col-primary" style="font-size: 0.75rem; font-weight: 600;">Primary</label>
+                                <div class="editor-color-row">
+                                    <input id="col-primary" type="color" class="editor-color-picker" value="@_config.PrimaryHex" @oninput="e => UpdateHex(v => _config.PrimaryHex = v, e.Value?.ToString(), _config.PrimaryHex)" />
+                                    <input type="text" class="editor-hex-input" aria-label="Primary hex" value="@_config.PrimaryHex" @onchange="e => UpdateHex(v => _config.PrimaryHex = v, e.Value?.ToString(), _config.PrimaryHex)" />
+                                </div>
+                            </div>
+                            <div class="editor-color-field">
+                                <label class="editor-label" for="col-accent" style="font-size: 0.75rem; font-weight: 600;">Accent</label>
+                                <div class="editor-color-row">
+                                    <input id="col-accent" type="color" class="editor-color-picker" value="@_config.AccentHex" @oninput="e => UpdateHex(v => _config.AccentHex = v, e.Value?.ToString(), _config.AccentHex)" />
+                                    <input type="text" class="editor-hex-input" aria-label="Accent hex" value="@_config.AccentHex" @onchange="e => UpdateHex(v => _config.AccentHex = v, e.Value?.ToString(), _config.AccentHex)" />
+                                </div>
+                            </div>
+                            <div class="editor-color-field">
+                                <label class="editor-label" for="col-text" style="font-size: 0.75rem; font-weight: 600;">Text</label>
+                                <div class="editor-color-row">
+                                    <input id="col-text" type="color" class="editor-color-picker" value="@_config.TextHex" @oninput="e => UpdateHex(v => _config.TextHex = v, e.Value?.ToString(), _config.TextHex)" />
+                                    <input type="text" class="editor-hex-input" aria-label="Text hex" value="@_config.TextHex" @onchange="e => UpdateHex(v => _config.TextHex = v, e.Value?.ToString(), _config.TextHex)" />
+                                </div>
+                            </div>
+                            <div class="editor-color-field">
+                                <label class="editor-label" for="col-muted" style="font-size: 0.75rem; font-weight: 600;">Muted</label>
+                                <div class="editor-color-row">
+                                    <input id="col-muted" type="color" class="editor-color-picker" value="@_config.MutedHex" @oninput="e => UpdateHex(v => _config.MutedHex = v, e.Value?.ToString(), _config.MutedHex)" />
+                                    <input type="text" class="editor-hex-input" aria-label="Muted hex" value="@_config.MutedHex" @onchange="e => UpdateHex(v => _config.MutedHex = v, e.Value?.ToString(), _config.MutedHex)" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="editor-field" style="margin-top: 4px;">
+                            <label for="editor-radius">Corner radius (@(_config.RadiusPx)px)</label>
+                            <input id="editor-radius" type="range" min="0" max="24" step="1" @bind="_config.RadiusPx" @bind:event="oninput" />
+                        </div>
+                    </div>
+                </div>
+
+                <div role="tabpanel" aria-labelledby="tab-copy" hidden="@(_activeTab != "copy")">
+                    <div class="editor-tabpanel">
+                        <div class="editor-field">
+                            <label for="copy-brand">Brand name</label>
+                            <input id="copy-brand" type="text" class="editor-text-input" @bind="_config.BrandName" @bind:event="oninput" />
+                        </div>
+                        <div class="editor-field">
+                            <label for="copy-headline">Headline</label>
+                            <textarea id="copy-headline" rows="2" class="editor-textarea" @bind="_config.Headline" @bind:event="oninput"></textarea>
+                        </div>
+                        <div class="editor-field">
+                            <label for="copy-subheadline">Subheadline</label>
+                            <textarea id="copy-subheadline" rows="3" class="editor-textarea" @bind="_config.Subheadline" @bind:event="oninput"></textarea>
+                        </div>
+                        <div class="editor-color-grid">
+                            <div class="editor-field">
+                                <label for="copy-cta1">Primary CTA</label>
+                                <input id="copy-cta1" type="text" class="editor-text-input" @bind="_config.PrimaryCta" @bind:event="oninput" />
+                            </div>
+                            <div class="editor-field">
+                                <label for="copy-cta2">Secondary CTA</label>
+                                <input id="copy-cta2" type="text" class="editor-text-input" @bind="_config.SecondaryCta" @bind:event="oninput" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div role="tabpanel" aria-labelledby="tab-saved" hidden="@(_activeTab != "saved")">
+                    <div class="editor-tabpanel">
+                        @if (!Session.IsAuthenticated)
+                        {
+                            <div class="auth-notice">
+                                <Icon Name="user" Size="18" />
+                                <div>
+                                    <p style="font-weight: 600;">Sign in to save designs</p>
+                                    <p style="margin-top: 4px; color: var(--muted);">Store unlimited design variations in your account and reopen them from `/editor/saved/id`.</p>
+                                    <button type="button"
+                                            class="btn-primary"
+                                            style="margin-top: 12px;"
+                                            @onclick='() => AuthModal.Open(AuthMode.SignIn, "Sign in to save and reopen your custom designs.")'>
+                                        <span>Sign in</span>
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                        else if (_savedDesigns.Count == 0)
+                        {
+                            <p style="font-size: var(--step-small); color: var(--muted);">
+                                No saved variations yet. Customize this template and press Save in the toolbar.
+                            </p>
+                        }
+                        else
+                        {
+                            <div class="editor-choice-list">
+                                @foreach (var item in _savedDesigns)
+                                {
+                                    <div class="editor-choice-btn @(_currentSavedId == item.Id ? "is-active" : string.Empty)">
+                                        <a href="@($"/editor/saved/{item.Id}")" style="text-decoration: none; flex: 1;">
+                                            <div style="font-weight: 600;">@item.Title</div>
+                                            <div style="font-size: 0.75rem; color: var(--muted);">@item.TemplateKey</div>
+                                        </a>
+                                        <button type="button"
+                                                class="cat-btn-sm"
+                                                aria-label="Delete @item.Title"
+                                                @onclick="() => DeleteSavedAsync(item)">
+                                            <Icon Name="trash" Size="14" />
+                                        </button>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+            </aside>
+
+            <div class="editor-canvas-col">
+                <div class="editor-stage">
+                    <div class="editor-canvas-frame @(_mobileViewport ? "editor-canvas-frame--mobile" : "editor-canvas-frame--desktop")">
+                        <DesignTemplateRenderer ElementId="editor-canvas"
+                                                TemplateKey="@_templateKey"
+                                                Config="_config"
+                                                Compact="false"
+                                                HeadingFontCss="@HeadingFontCss"
+                                                BodyFontCss="@BodyFontCss" />
+                    </div>
+                </div>
+
+                <div class="editor-topbar" style="align-items: flex-start;">
+                    <div style="flex: 1; min-width: 240px;">
+                        <div class="editor-section-label" style="margin-bottom: 8px;">
+                            <span>Live generated CSS tokens</span>
+                            <span>@ContrastLabel</span>
+                        </div>
+                        <pre class="anim-code"><code>@CurrentCssTokens</code></pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</section>
+
+@code {
+    [Parameter] public Guid? DesignId { get; set; }
+    [Parameter] public Guid? SavedId { get; set; }
+    [SupplyParameterFromQuery(Name = "designId")] public Guid? QueryDesignId { get; set; }
+    [SupplyParameterFromQuery(Name = "font")] public string? QueryFont { get; set; }
+    [SupplyParameterFromQuery(Name = "palette")] public string? QueryPalette { get; set; }
+
+    private IReadOnlyList<DesignRecord> _designs = [];
+    private IReadOnlyList<FontRecord> _fonts = [];
+    private IReadOnlyList<ColorPaletteRecord> _palettes = [];
+    private IReadOnlyList<SavedDesignRecord> _savedDesigns = [];
+
+    private DesignConfig _config = new();
+    private string _templateKey = "saas-editorial";
+    private string _designTitle = "Atelier Editorial Hero";
+    private Guid? _baseDesignId;
+    private Guid? _currentSavedId;
+    private Guid? _pendingSavedLoadId;
+
+    private string _activeTab = "template";
+    private bool _mobileViewport;
+    private bool _keepThemeAndFontsOnSwitch;
+    private bool _loading = true;
+    private bool _saving;
+    private bool _fontsLoadedInBrowser;
+    private string _liveStatus = string.Empty;
+    private string _loadedRouteKey = string.Empty;
+
+    private ElementReference _rootRef;
+    private ElementReference _toolbarRef;
+    private ElementReference _tablistRef;
+    private IJSObjectReference? _module;
+
+    private static readonly (string Path, string Alt)[] SpecimenImages =
+    [
+        ("/images/arch-1081.jpg", "Stepped white modern architectural tower"),
+        ("/images/arch-887.jpg", "Repeating modernist balcony grid"),
+        ("/images/arch-620.jpg", "Minimalist monochrome concrete bridge"),
+        ("/images/arch-855.jpg", "Sculptural sunlit concrete studio form")
+    ];
+
+    private string TemplateTitle =>
+        _designs.FirstOrDefault(d => d.TemplateKey == _templateKey)?.Title ?? _templateKey;
+
+    private string HeadingFontCss => CatalogService.ResolveFontFamilyCss(_config.HeadingFont, _fonts);
+    private string BodyFontCss => CatalogService.ResolveFontFamilyCss(_config.BodyFont, _fonts);
+
+    private string CurrentCssTokens => CatalogService.BuildDesignCssTokens(_config, HeadingFontCss, BodyFontCss);
+
+    private string ContrastLabel
+    {
+        get
+        {
+            var ratio = ColorContrastHelper.CalculateRatio(_config.TextHex, _config.BgHex);
+            return $"Contrast {ColorContrastHelper.FormatRatio(ratio)} · {ColorContrastHelper.GetWcagBadge(ratio)}";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Session.SessionChanged += HandleSessionChanged;
+
+        var dTask = Catalog.GetDesignsAsync();
+        var fTask = Catalog.GetFontsAsync();
+        var pTask = Catalog.GetPalettesAsync();
+        await Task.WhenAll(dTask, fTask, pTask);
+
+        _designs = dTask.Result;
+        _fonts = fTask.Result;
+        _palettes = pTask.Result;
+
+        if (Session.IsAuthenticated)
+        {
+            _savedDesigns = await EditorSvc.GetUserSavedDesignsAsync();
+        }
+
+        _loading = false;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loading)
+        {
+            return;
+        }
+
+        var routeKey = $"{DesignId}|{SavedId}|{QueryDesignId}|{QueryFont}|{QueryPalette}";
+        if (routeKey == _loadedRouteKey)
+        {
+            return;
+        }
+        _loadedRouteKey = routeKey;
+
+        if (SavedId.HasValue)
+        {
+            _pendingSavedLoadId = SavedId.Value;
+            if (Session.IsAuthenticated)
+            {
+                await LoadSavedDesignIntoStateAsync(SavedId.Value);
+                return;
+            }
+        }
+
+        var targetDesignId = DesignId ?? QueryDesignId;
+        var baseDesign = targetDesignId.HasValue
+            ? _designs.FirstOrDefault(d => d.Id == targetDesignId.Value)
+            : null;
+        baseDesign ??= _designs.FirstOrDefault();
+
+        if (baseDesign is not null)
+        {
+            LoadBaseDesign(baseDesign, preserveCurrentStyle: false);
+            _currentSavedId = null;
+            _designTitle = $"{baseDesign.Title} Remix";
+        }
+
+        if (!string.IsNullOrWhiteSpace(QueryFont))
+        {
+            var matchFont = _fonts.FirstOrDefault(f => string.Equals(f.Name, QueryFont, StringComparison.OrdinalIgnoreCase));
+            if (matchFont is not null)
+            {
+                _config.HeadingFont = matchFont.Name;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(QueryPalette))
+        {
+            var matchPalette = _palettes.FirstOrDefault(p => string.Equals(p.Name, QueryPalette, StringComparison.OrdinalIgnoreCase));
+            if (matchPalette is not null)
+            {
+                ApplyPalette(matchPalette);
+            }
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
+            if (firstRender || !_fontsLoadedInBrowser)
+            {
+                await _module.InvokeVoidAsync("initHoverIcons", _rootRef);
+            }
+
+            if (!_loading)
+            {
+                await _module.InvokeVoidAsync("initEditorToolbar", _toolbarRef);
+                await _module.InvokeVoidAsync("initTabsKeyboard", _tablistRef);
+            }
+
+            if (!_fontsLoadedInBrowser && _fonts.Count > 0)
+            {
+                _fontsLoadedInBrowser = true;
+                foreach (var font in _fonts)
+                {
+                    if (!string.IsNullOrWhiteSpace(font.GoogleFontsUrl))
+                    {
+                        await _module.InvokeVoidAsync("loadGoogleFont", font.Name, font.GoogleFontsUrl);
+                    }
+                }
+            }
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    private void SelectTemplate(DesignRecord design)
+    {
+        LoadBaseDesign(design, _keepThemeAndFontsOnSwitch);
+        if (!_currentSavedId.HasValue)
+        {
+            _designTitle = $"{design.Title} Remix";
+        }
+        Announce($"Template switched to {design.Title}");
+    }
+
+    private void LoadBaseDesign(DesignRecord design, bool preserveCurrentStyle)
+    {
+        _baseDesignId = design.Id;
+        _templateKey = design.TemplateKey;
+        _mobileViewport = string.Equals(design.Platform, "mobile", StringComparison.OrdinalIgnoreCase);
+
+        if (!preserveCurrentStyle)
+        {
+            _config = EditorService.CloneConfig(design.DefaultConfig);
+            return;
+        }
+
+        _config.BrandName = design.DefaultConfig.BrandName;
+        _config.Headline = design.DefaultConfig.Headline;
+        _config.Subheadline = design.DefaultConfig.Subheadline;
+        _config.PrimaryCta = design.DefaultConfig.PrimaryCta;
+        _config.SecondaryCta = design.DefaultConfig.SecondaryCta;
+        _config.ImagePath = design.DefaultConfig.ImagePath;
+        _config.ImageAlt = design.DefaultConfig.ImageAlt;
+    }
+
+    private async Task LoadSavedDesignIntoStateAsync(Guid savedId)
+    {
+        var saved = await EditorSvc.GetSavedDesignByIdAsync(savedId);
+        if (saved is null)
+        {
+            Toasts.Show("Saved design not found or access denied");
+            return;
+        }
+
+        _pendingSavedLoadId = null;
+        _currentSavedId = saved.Id;
+        _baseDesignId = saved.BaseDesignId;
+        _designTitle = saved.Title;
+        _templateKey = saved.TemplateKey;
+        _config = EditorService.CloneConfig(saved.EditorConfig);
+        _mobileViewport = _templateKey.StartsWith("mobile-", StringComparison.OrdinalIgnoreCase);
+        Announce($"Loaded saved design {saved.Title}");
+    }
+
+    private void ApplyPalette(ColorPaletteRecord palette)
+    {
+        _config.BgHex = palette.BgHex;
+        _config.SurfaceHex = palette.SurfaceHex;
+        _config.PrimaryHex = palette.PrimaryHex;
+        _config.AccentHex = palette.AccentHex;
+        _config.TextHex = palette.TextHex;
+        _config.MutedHex = palette.MutedHex;
+        _config.ThemeMode = palette.Theme;
+        Announce($"Applied {palette.Name} palette");
+    }
+
+    private void FlipTheme(string mode)
+    {
+        _config.ThemeMode = mode == "dark" ? "dark" : "light";
+        if (mode == "dark")
+        {
+            _config.BgHex = "#141412";
+            _config.SurfaceHex = "#1E1E1B";
+            _config.PrimaryHex = "#F5F5F0";
+            _config.TextHex = "#F5F5F0";
+            _config.MutedHex = "#A8A79F";
+        }
+        else
+        {
+            _config.BgHex = "#E8E8E3";
+            _config.SurfaceHex = "#DCDCD6";
+            _config.PrimaryHex = "#181715";
+            _config.TextHex = "#181715";
+            _config.MutedHex = "#43423D";
+        }
+    }
+
+    private void UpdateHex(Action<string> setter, string? candidate, string fallback)
+    {
+        setter(EditorService.SanitizeHexColor(candidate, fallback));
+    }
+
+    private void SetSpecimenImage(string path, string alt)
+    {
+        _config.ImagePath = path;
+        _config.ImageAlt = alt;
+    }
+
+    private void ResetToTemplateDefaults()
+    {
+        var baseDesign = (_baseDesignId.HasValue
+            ? _designs.FirstOrDefault(d => d.Id == _baseDesignId.Value)
+            : null) ?? _designs.FirstOrDefault(d => d.TemplateKey == _templateKey) ?? _designs.FirstOrDefault();
+
+        if (baseDesign is not null)
+        {
+            LoadBaseDesign(baseDesign, preserveCurrentStyle: false);
+            Toasts.Show("Reset to template defaults");
+            Announce("Reset to template defaults");
+        }
+    }
+
+    private async Task CopyCssTokensAsync()
+    {
+        _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
+        await _module.InvokeAsync<bool>("copyToClipboard", CurrentCssTokens);
+        Toasts.Show("CSS tokens copied");
+        Announce("CSS tokens copied");
+    }
+
+    private async Task DownloadHtmlAsync()
+    {
+        var heading = _fonts.FirstOrDefault(f => string.Equals(f.Name, _config.HeadingFont, StringComparison.OrdinalIgnoreCase));
+        var body = _fonts.FirstOrDefault(f => string.Equals(f.Name, _config.BodyFont, StringComparison.OrdinalIgnoreCase));
+        var html = EditorService.BuildStandaloneHtml(_designTitle, _templateKey, _config, heading, body);
+        var filename = EditorService.BuildSafeFileName(_designTitle, "html");
+
+        _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
+        await _module.InvokeVoidAsync("downloadTextFile", filename, html, "text/html;charset=utf-8");
+        Toasts.Show($"Downloaded {filename}");
+        Announce($"Downloaded {filename}");
+    }
+
+    private async Task DownloadPngAsync()
+    {
+        var filename = EditorService.BuildSafeFileName(_designTitle, "png");
+        _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
+        var ok = await _module.InvokeAsync<bool>("exportElementToPng", "editor-canvas", filename);
+        if (ok)
+        {
+            Toasts.Show($"Exported {filename}");
+            Announce($"Exported {filename}");
+        }
+    }
+
+    private async Task SaveDesignAsync(bool saveAsCopy)
+    {
+        if (!Session.IsAuthenticated)
+        {
+            AuthModal.Open(AuthMode.SignIn, "Sign in to save your customized design to Supabase.");
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            var targetId = saveAsCopy ? null : _currentSavedId;
+            var saved = await EditorSvc.SaveDesignAsync(targetId, _baseDesignId, _designTitle, _templateKey, _config);
+            _currentSavedId = saved.Id;
+            _designTitle = saved.Title;
+            _savedDesigns = await EditorSvc.GetUserSavedDesignsAsync();
+
+            var verb = targetId.HasValue ? "Updated" : "Saved";
+            Toasts.Show($"{verb} \"{saved.Title}\"");
+            Announce($"{verb} {saved.Title}");
+        }
+        catch (Exception ex)
+        {
+            Toasts.Show($"Could not save: {ex.Message}");
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task DeleteSavedAsync(SavedDesignRecord item)
+    {
+        try
+        {
+            await EditorSvc.DeleteSavedDesignAsync(item.Id);
+            if (_currentSavedId == item.Id)
+            {
+                _currentSavedId = null;
+            }
+            _savedDesigns = await EditorSvc.GetUserSavedDesignsAsync();
+            Toasts.Show($"Deleted \"{item.Title}\"");
+            Announce($"Deleted {item.Title}");
+        }
+        catch (Exception ex)
+        {
+            Toasts.Show($"Could not delete: {ex.Message}");
+        }
+    }
+
+    private void HandleSessionChanged()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            if (Session.IsAuthenticated)
+            {
+                _savedDesigns = await EditorSvc.GetUserSavedDesignsAsync();
+                if (_pendingSavedLoadId.HasValue)
+                {
+                    await LoadSavedDesignIntoStateAsync(_pendingSavedLoadId.Value);
+                }
+            }
+            else
+            {
+                _savedDesigns = [];
+                _currentSavedId = null;
+            }
+
+            StateHasChanged();
+        });
+    }
+
+    private void Announce(string message) => _liveStatus = message;
+
+    public async ValueTask DisposeAsync()
+    {
+        Session.SessionChanged -= HandleSessionChanged;
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { }
+        }
+    }
+}

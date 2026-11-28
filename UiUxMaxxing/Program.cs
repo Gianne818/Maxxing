@@ -35,6 +35,7 @@ builder.Services.AddScoped<SupabaseAuthStateProvider>();
 builder.Services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredService<SupabaseAuthStateProvider>());
 builder.Services.AddScoped<AuthModalService>();
 builder.Services.AddScoped<CatalogService>();
+builder.Services.AddScoped<EditorService>();
 builder.Services.AddSingleton<LandingSpecimenService>();
 
 var app = builder.Build();
