@@ -273,6 +273,34 @@ public sealed partial class EditorService
                 sb.AppendLine($"    <div class=\"card\" style=\"background: var(--ui-primary); color: var(--ui-bg);\"><div class=\"muted\" style=\"color: inherit; opacity: .78;\">Available balance</div><div class=\"num\">$12,480.50</div><div style=\"margin-top:14px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div></div>");
                 break;
 
+            case "kanban-sprint":
+                sb.AppendLine("    <section class=\"grid-3\">");
+                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">To do</div><p>Token audit &amp; type scale</p></div>");
+                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">In progress</div><p>Export flow QA</p></div>");
+                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Done</div><p>RLS security rules</p></div>");
+                sb.AppendLine("    </section>");
+                break;
+
+            case "changelog-feed":
+                sb.AppendLine("    <section class=\"grid-3\">");
+                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">FEAT</div><p>Container-aware card grids</p></div>");
+                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">PERF</div><p>Zero-runtime token switching</p></div>");
+                sb.AppendLine("    </section>");
+                break;
+
+            case "bento-feature-grid":
+                sb.AppendLine("    <section class=\"grid-3\">");
+                sb.AppendLine($"      <div class=\"card\"><div class=\"muted\">SYSTEM</div><div class=\"num\">20 Plates</div><div style=\"margin-top:12px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div></div>");
+                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Fonts</div><div class=\"num\">28</div></div>");
+                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">WCAG</div><div class=\"num\">AAA</div></div>");
+                sb.AppendLine("    </section>");
+                break;
+
+            case "settings-billing":
+                sb.AppendLine("    <div class=\"card\"><div class=\"muted\">Monthly export quota</div><div class=\"num\">32 / 100 GB</div></div>");
+                sb.AppendLine($"    <div class=\"actions\" style=\"margin-top:18px;\"><a class=\"btn-main\" href=\"#\">{primaryCta}</a><a class=\"btn-alt\" href=\"#\">{secondaryCta}</a></div>");
+                break;
+
             case "mobile-fitness":
                 sb.AppendLine("    <section class=\"grid-3\">");
                 sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Readiness</div><div class=\"num\">92%</div></div>");
