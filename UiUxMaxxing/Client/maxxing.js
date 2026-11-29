@@ -714,3 +714,79 @@ export function initTabsKeyboard(tablistEl) {
     }
   });
 }
+
+export async function extractDominantColors(dataUrl, count = 5) {
+  if (!dataUrl) return [];
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const size = 64;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        if (!ctx) {
+          resolve([]);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, size, size);
+        const { data } = ctx.getImageData(0, 0, size, size);
+        const buckets = new Map();
+
+        for (let i = 0; i < data.length; i += 4) {
+          const a = data[i + 3];
+          if (a < 128) continue;
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          // Quantize into 24-step buckets so similar shades cluster cleanly
+          const qr = Math.min(255, Math.round(r / 24) * 24);
+          const qg = Math.min(255, Math.round(g / 24) * 24);
+          const qb = Math.min(255, Math.round(b / 24) * 24);
+          const key = `${qr},${qg},${qb}`;
+          const prev = buckets.get(key) || { count: 0, r: 0, g: 0, b: 0 };
+          prev.count += 1;
+          prev.r += r;
+          prev.g += g;
+          prev.b += b;
+          buckets.set(key, prev);
+        }
+
+        const ranked = [...buckets.values()]
+          .sort((a, b) => b.count - a.count)
+          .map((b) => ({
+            r: Math.round(b.r / b.count),
+            g: Math.round(b.g / b.count),
+            b: Math.round(b.b / b.count)
+          }));
+
+        const chosen = [];
+        const minDistSq = 36 * 36;
+        for (const c of ranked) {
+          if (chosen.length >= count) break;
+          const tooClose = chosen.some((p) => {
+            const dr = p.r - c.r;
+            const dg = p.g - c.g;
+            const db = p.b - c.b;
+            return dr * dr + dg * dg + db * db < minDistSq;
+          });
+          if (!tooClose) chosen.push(c);
+        }
+
+        for (const c of ranked) {
+          if (chosen.length >= count) break;
+          if (!chosen.includes(c)) chosen.push(c);
+        }
+
+        const toHex = (n) => n.toString(16).padStart(2, "0").toUpperCase();
+        resolve(chosen.slice(0, count).map((c) => `#${toHex(c.r)}${toHex(c.g)}${toHex(c.b)}`));
+      } catch {
+        resolve([]);
+      }
+    };
+    img.onerror = () => resolve([]);
+    img.src = dataUrl;
+  });
+}

@@ -301,6 +301,39 @@ public sealed partial class EditorService
                 sb.AppendLine($"    <div class=\"actions\" style=\"margin-top:18px;\"><a class=\"btn-main\" href=\"#\">{primaryCta}</a><a class=\"btn-alt\" href=\"#\">{secondaryCta}</a></div>");
                 break;
 
+            case "brutalist-event":
+                sb.AppendLine($"    <div class=\"card\" style=\"border: 2px solid var(--ui-primary); box-shadow: 4px 4px 0 var(--ui-primary);\"><div class=\"muted\">NOV 29 · ADMIT ONE #048</div><div style=\"margin-top:14px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div></div>");
+                break;
+
+            case "terminal-cli":
+                sb.AppendLine("    <pre class=\"card\" style=\"font-family: ui-monospace, monospace; overflow-x: auto;\"><code>$ npx maxxing init\n&#x2713; Ready in 140ms</code></pre>");
+                break;
+
+            case "calendar-scheduler":
+                sb.AppendLine("    <section class=\"grid-3\">");
+                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Tue 17</div><div class=\"num\">10:00</div></div>");
+                sb.AppendLine($"      <div class=\"card\" style=\"background: var(--ui-primary); color: var(--ui-bg);\"><div>Tue 17</div><div class=\"num\">11:30</div></div>");
+                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Tue 17</div><div class=\"num\">14:00</div></div>");
+                sb.AppendLine("    </section>");
+                break;
+
+            case "crm-data-table":
+                sb.AppendLine("    <section class=\"grid-3\">");
+                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Northwind</div><div class=\"num\">$8,400</div></div>");
+                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Atelier Co</div><div class=\"num\">$4,200</div></div>");
+                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Relay Labs</div><div class=\"num\">$12,900</div></div>");
+                sb.AppendLine("    </section>");
+                break;
+
+            case "mobile-weather":
+                sb.AppendLine("    <div class=\"card\"><div class=\"muted\">H: 21° · L: 13°</div><div class=\"num\">18°C</div></div>");
+                break;
+
+            case "mobile-recipe-step":
+                sb.AppendLine("    <div class=\"card\"><div class=\"muted\">STEP 02 / 05</div><div class=\"num\">08:30</div></div>");
+                sb.AppendLine($"    <div class=\"actions\" style=\"margin-top:18px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div>");
+                break;
+
             case "mobile-fitness":
                 sb.AppendLine("    <section class=\"grid-3\">");
                 sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Readiness</div><div class=\"num\">92%</div></div>");

@@ -1,0 +1,1443 @@
+@page "/admin"
+@inject SupabaseSessionService Session
+@inject AuthModalService AuthModal
+@inject CatalogService Catalog
+@inject AdminStudioService AdminSvc
+@inject ToastService Toasts
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<PageTitle>Admin Studio — UI/UX Maxxing</PageTitle>
+
+<section class="admin-page" @ref="_rootRef">
+    @if (!Session.IsAuthenticated)
+    {
+        <div class="dash-gate" data-testid="admin-gate-anon">
+            <p class="eyebrow">Restricted Workspace</p>
+            <h1 class="dash-gate__title">Admin Studio</h1>
+            <p class="dash-gate__sub">
+                Sign in with an account promoted to <code>role='admin'</code> in <code>public.profiles</code> to manage Designs, Weekly Drops, Fonts, Animations, Palettes, and Curated Sites.
+            </p>
+            <div class="dash-gate__actions">
+                <button type="button" class="btn-primary" @onclick="OpenSignIn">
+                    <Icon Name="shield" Size="16" />
+                    <span>Sign in with Admin Account</span>
+                </button>
+                <a class="btn-ghost" href="/auth">Go to sign-in page</a>
+                <a class="btn-ghost" href="/designs">Browse Public Catalog</a>
+            </div>
+        </div>
+    }
+    else if (!Session.IsAdmin)
+    {
+        <div class="dash-gate" data-testid="admin-gate-forbidden">
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <span class="role-badge">
+                    <Icon Name="user" Size="14" />
+                    <span>Member</span>
+                </span>
+                <span style="font-size: var(--step-small); color: var(--muted);">@Session.Email</span>
+            </div>
+            <h1 class="dash-gate__title" style="margin-top: 14px;">Admin access required</h1>
+            <p class="dash-gate__sub">
+                Your account has standard member permissions. Public catalog writes and Weekly Drop publishing are protected by both UI guards and Supabase PostgreSQL Row-Level Security (<code>public.is_admin(auth.uid())</code>).
+            </p>
+            <div class="dash-gate__actions">
+                <a class="btn-primary" href="/dashboard">
+                    <Icon Name="layout-grid" Size="16" />
+                    <span>Open Personal Dashboard</span>
+                </a>
+                <a class="btn-ghost" href="/designs">Browse Designs</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <header class="dash-header">
+            <div>
+                <p class="eyebrow">RLS Admin Verified · @Session.Email</p>
+                <h1 class="dash-header__title">Admin Studio</h1>
+                <p class="dash-header__sub">
+                    @_designs.Count designs (@_designs.Count(d => d.IsWeeklyDrop) weekly drops) ·
+                    @_fonts.Count fonts · @_animations.Count animations ·
+                    @_palettes.Count palettes · @_links.Count sites
+                </p>
+            </div>
+            <div class="dash-header__actions">
+                <button type="button" class="btn-primary" @onclick="StartNewWeeklyDrop">
+                    <Icon Name="sparkles" Size="16" />
+                    <span>New Weekly Drop</span>
+                </button>
+                <a class="btn-ink" href="/designs">
+                    <span>View Live Catalog</span>
+                    <Icon Name="arrow-right" Size="15" />
+                </a>
+            </div>
+        </header>
+
+        <div class="admin-tabs" role="tablist" aria-label="Catalog sections">
+            @foreach (var tab in Tabs)
+            {
+                var selected = _activeTab == tab.Key;
+                <button type="button"
+                        role="tab"
+                        class="dash-type-tab"
+                        aria-selected="@(selected ? "true" : "false")"
+                        @onclick="() => SelectTab(tab.Key)">
+                    <span>@tab.Label</span>
+                    <span class="dash-type-tab__count">@GetTabCount(tab.Key)</span>
+                </button>
+            }
+        </div>
+
+        <div class="admin-studio-grid">
+            <div class="admin-list-col">
+                <div class="admin-list-bar">
+                    <div class="filter-search-wrap" style="flex: 1;">
+                        <span class="filter-search-icon" aria-hidden="true">
+                            <Icon Name="search" Size="15" />
+                        </span>
+                        <input type="search"
+                               class="filter-input"
+                               aria-label="Filter catalog records"
+                               placeholder="Search title, slug, category, tag..."
+                               @bind="_search"
+                               @bind:event="oninput" />
+                    </div>
+
+                    @if (_activeTab == "designs")
+                    {
+                        <button type="button"
+                                class="filter-pill @(_weeklyOnly ? "is-active" : string.Empty)"
+                                @onclick="() => _weeklyOnly = !_weeklyOnly">
+                            Weekly Drops only
+                        </button>
+                    }
+
+                    <button type="button" class="cat-btn-sm cat-btn-sm--ink" @onclick="ResetActiveDraft">
+                        <Icon Name="plus" Size="14" />
+                        <span>New Entry</span>
+                    </button>
+                </div>
+
+                @if (_loading)
+                {
+                    <div class="cat-skeleton" style="height: 320px;"></div>
+                }
+                else
+                {
+                    <div tabindex="0"
+                         role="region"
+                         aria-label="@ActiveTabLabel records table"
+                         class="admin-table-wrap">
+                        @switch (_activeTab)
+                        {
+                            case "designs":
+                                <table class="admin-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Title &amp; Slug</th>
+                                            <th scope="col">Template</th>
+                                            <th scope="col">Platform</th>
+                                            <th scope="col">Drop Status</th>
+                                            <th scope="col">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var d in FilteredDesigns)
+                                        {
+                                            var isEditing = !_isNewDesign && _designDraft.Id == d.Id;
+                                            <tr class="@(isEditing ? "is-selected" : string.Empty)">
+                                                <th scope="row" class="admin-row-title">
+                                                    <div>@d.Title</div>
+                                                    <div class="admin-row-sub">@d.Slug · @d.ScreenType</div>
+                                                </th>
+                                                <td data-label="Template"><code>@d.TemplateKey</code></td>
+                                                <td data-label="Platform">@Capitalize(d.Platform) · @Capitalize(d.Theme)</td>
+                                                <td data-label="Drop">
+                                                    @if (d.IsWeeklyDrop)
+                                                    {
+                                                        <span class="cat-chip cat-chip--accent">@(string.IsNullOrWhiteSpace(d.DropWeek) ? "Weekly Drop" : d.DropWeek)</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="cat-chip">Evergreen</span>
+                                                    }
+                                                </td>
+                                                <td data-label="Actions">
+                                                    <div class="admin-row-actions">
+                                                        <button type="button" class="cat-btn-sm" @onclick="() => EditDesign(d)">Edit</button>
+                                                        <button type="button"
+                                                                class="cat-btn-sm @(d.IsWeeklyDrop ? string.Empty : "cat-btn-sm--ink")"
+                                                                disabled="@_busy"
+                                                                @onclick="() => ToggleWeeklyDropAsync(d)">
+                                                            @(d.IsWeeklyDrop ? "Unpublish" : "Publish Drop")
+                                                        </button>
+                                                        <button type="button"
+                                                                class="cat-btn-sm dash-btn-danger"
+                                                                aria-label="Delete @d.Title"
+                                                                disabled="@_busy"
+                                                                @onclick="() => DeleteDesignAsync(d)">
+                                                            <Icon Name="trash" Size="13" />
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                                break;
+
+                            case "fonts":
+                                <table class="admin-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Font</th>
+                                            <th scope="col">Category</th>
+                                            <th scope="col">Weights</th>
+                                            <th scope="col">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var f in FilteredFonts)
+                                        {
+                                            var isEditing = !_isNewFont && _fontDraft.Id == f.Id;
+                                            <tr class="@(isEditing ? "is-selected" : string.Empty)">
+                                                <th scope="row" class="admin-row-title">
+                                                    <div>@f.Name</div>
+                                                    <div class="admin-row-sub">@f.Family</div>
+                                                </th>
+                                                <td data-label="Category"><span class="cat-chip">@Capitalize(f.Category)</span></td>
+                                                <td data-label="Weights">@string.Join(", ", f.Weights)</td>
+                                                <td data-label="Actions">
+                                                    <div class="admin-row-actions">
+                                                        <button type="button" class="cat-btn-sm" @onclick="() => EditFont(f)">Edit</button>
+                                                        <button type="button" class="cat-btn-sm dash-btn-danger" disabled="@_busy" @onclick="() => DeleteFontAsync(f)">
+                                                            <Icon Name="trash" Size="13" />
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                                break;
+
+                            case "animations":
+                                <table class="admin-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Title</th>
+                                            <th scope="col">Platform</th>
+                                            <th scope="col">Demo Key</th>
+                                            <th scope="col">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var a in FilteredAnimations)
+                                        {
+                                            var isEditing = !_isNewAnimation && _animationDraft.Id == a.Id;
+                                            <tr class="@(isEditing ? "is-selected" : string.Empty)">
+                                                <th scope="row" class="admin-row-title">
+                                                    <div>@a.Title</div>
+                                                    <div class="admin-row-sub">@a.Category · @a.TriggerType</div>
+                                                </th>
+                                                <td data-label="Platform">@(a.Platform == "app" ? "App" : "Web")</td>
+                                                <td data-label="Demo"><code>@a.DemoKey</code></td>
+                                                <td data-label="Actions">
+                                                    <div class="admin-row-actions">
+                                                        <button type="button" class="cat-btn-sm" @onclick="() => EditAnimation(a)">Edit</button>
+                                                        <button type="button" class="cat-btn-sm dash-btn-danger" disabled="@_busy" @onclick="() => DeleteAnimationAsync(a)">
+                                                            <Icon Name="trash" Size="13" />
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                                break;
+
+                            case "palettes":
+                                <table class="admin-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Palette</th>
+                                            <th scope="col">Mood &amp; Theme</th>
+                                            <th scope="col">Swatches</th>
+                                            <th scope="col">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var p in FilteredPalettes)
+                                        {
+                                            var isEditing = !_isNewPalette && _paletteDraft.Id == p.Id;
+                                            <tr class="@(isEditing ? "is-selected" : string.Empty)">
+                                                <th scope="row" class="admin-row-title">@p.Name</th>
+                                                <td data-label="Mood">@p.Mood · @Capitalize(p.Theme)</td>
+                                                <td data-label="Swatches">
+                                                    <div class="admin-mini-swatches">
+                                                        <span style="background-color: @p.BgHex;"></span>
+                                                        <span style="background-color: @p.SurfaceHex;"></span>
+                                                        <span style="background-color: @p.PrimaryHex;"></span>
+                                                        <span style="background-color: @p.AccentHex;"></span>
+                                                        <span style="background-color: @p.TextHex;"></span>
+                                                    </div>
+                                                </td>
+                                                <td data-label="Actions">
+                                                    <div class="admin-row-actions">
+                                                        <button type="button" class="cat-btn-sm" @onclick="() => EditPalette(p)">Edit</button>
+                                                        <button type="button" class="cat-btn-sm dash-btn-danger" disabled="@_busy" @onclick="() => DeletePaletteAsync(p)">
+                                                            <Icon Name="trash" Size="13" />
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                                break;
+
+                            case "links":
+                                <table class="admin-table">
+                                    <thead>
+                                        <tr>
+                                            <th scope="col">Site</th>
+                                            <th scope="col">Category</th>
+                                            <th scope="col">Tags</th>
+                                            <th scope="col">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var s in FilteredLinks)
+                                        {
+                                            var isEditing = !_isNewLink && _linkDraft.Id == s.Id;
+                                            <tr class="@(isEditing ? "is-selected" : string.Empty)">
+                                                <th scope="row" class="admin-row-title">
+                                                    <div>@s.Title</div>
+                                                    <div class="admin-row-sub">@s.Url</div>
+                                                </th>
+                                                <td data-label="Category"><span class="cat-chip">@s.Category</span></td>
+                                                <td data-label="Tags">@string.Join(", ", s.Tags)</td>
+                                                <td data-label="Actions">
+                                                    <div class="admin-row-actions">
+                                                        <button type="button" class="cat-btn-sm" @onclick="() => EditLink(s)">Edit</button>
+                                                        <button type="button" class="cat-btn-sm dash-btn-danger" disabled="@_busy" @onclick="() => DeleteLinkAsync(s)">
+                                                            <Icon Name="trash" Size="13" />
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                                break;
+                        }
+                    </div>
+                }
+            </div>
+
+            <aside class="admin-form-col" aria-label="Catalog entry editor">
+                @switch (_activeTab)
+                {
+                    case "designs":
+                        <form class="admin-form-card" @onsubmit="SaveDesignFormAsync" @onsubmit:preventDefault>
+                            <div class="admin-form-card__head">
+                                <h2>@(_isNewDesign ? "Create Design / Weekly Drop" : $"Edit: {_designDraft.Title}")</h2>
+                                <button type="button" class="cat-btn-sm" @onclick="ResetDesignDraft">Reset</button>
+                            </div>
+
+                            <div class="admin-preview-box">
+                                <DesignTemplateRenderer TemplateKey="@_designDraft.TemplateKey"
+                                                        Config="@_designDraft.DefaultConfig"
+                                                        HeadingFontCss="@CatalogService.ResolveFontFamilyCss(_designDraft.DefaultConfig.HeadingFont, _fonts)"
+                                                        BodyFontCss="@CatalogService.ResolveFontFamilyCss(_designDraft.DefaultConfig.BodyFont, _fonts)"
+                                                        Compact="true" />
+                            </div>
+
+                            <div class="dash-field">
+                                <label for="adm-d-title">Title</label>
+                                <input id="adm-d-title" type="text" class="auth-input" required placeholder="e.g. Obsidian Studio Index"
+                                       value="@_designDraft.Title"
+                                       @oninput="OnDesignTitleChanged" />
+                            </div>
+
+                            <div class="dash-field-row">
+                                <div class="dash-field">
+                                    <label for="adm-d-slug">Slug</label>
+                                    <input id="adm-d-slug" type="text" class="auth-input" required placeholder="obsidian-studio-index"
+                                           @bind="_designDraft.Slug" @bind:event="oninput" />
+                                </div>
+                                <div class="dash-field">
+                                    <label for="adm-d-template">Template Key</label>
+                                    <select id="adm-d-template" class="auth-input" @bind="_designDraft.TemplateKey">
+                                        @foreach (var t in TemplateKeys)
+                                        {
+                                            <option value="@t">@t</option>
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="dash-field">
+                                <label for="adm-d-desc">Description</label>
+                                <textarea id="adm-d-desc" class="auth-input" rows="2" @bind="_designDraft.Description"></textarea>
+                            </div>
+
+                            <div class="dash-field-row">
+                                <div class="dash-field">
+                                    <label for="adm-d-platform">Platform</label>
+                                    <select id="adm-d-platform" class="auth-input" @bind="_designDraft.Platform">
+                                        <option value="website">Website</option>
+                                        <option value="mobile">Mobile</option>
+                                    </select>
+                                </div>
+                                <div class="dash-field">
+                                    <label for="adm-d-theme">Theme</label>
+                                    <select id="adm-d-theme" class="auth-input" value="@_designDraft.Theme" @onchange="OnDesignThemeChanged">
+                                        <option value="light">Light</option>
+                                        <option value="dark">Dark</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="dash-field-row">
+                                <div class="dash-field">
+                                    <label for="adm-d-screen">Screen Type</label>
+                                    <input id="adm-d-screen" type="text" class="auth-input" placeholder="landing, dashboard, pricing..."
+                                           @bind="_designDraft.ScreenType" @bind:event="oninput" />
+                                </div>
+                                <div class="dash-field">
+                                    <label for="adm-d-color">Primary Color Tag</label>
+                                    <input id="adm-d-color" type="text" class="auth-input" placeholder="Brass, Cobalt, Slate..."
+                                           @bind="_designDraft.PrimaryColorTag" @bind:event="oninput" />
+                                </div>
+                            </div>
+
+                            <div class="dash-field-row">
+                                <div class="dash-field">
+                                    <label for="adm-d-brand">Specimen Brand</label>
+                                    <input id="adm-d-brand" type="text" class="auth-input" @bind="_designDraft.DefaultConfig.BrandName" @bind:event="oninput" />
+                                </div>
+                                <div class="dash-field">
+                                    <label for="adm-d-cta">Primary CTA</label>
+                                    <input id="adm-d-cta" type="text" class="auth-input" @bind="_designDraft.DefaultConfig.PrimaryCta" @bind:event="oninput" />
+                                </div>
+                            </div>
+
+                            <div class="dash-field">
+                                <label for="adm-d-head">Specimen Headline</label>
+                                <input id="adm-d-head" type="text" class="auth-input" @bind="_designDraft.DefaultConfig.Headline" @bind:event="oninput" />
+                            </div>
+
+                            <div class="dash-field-row">
+                                <div class="dash-field">
+                                    <label for="adm-d-hfont">Heading Font</label>
+                                    <select id="adm-d-hfont" class="auth-input" @bind="_designDraft.DefaultConfig.HeadingFont">
+                                        @foreach (var f in _fonts)
+                                        {
+                                            <option value="@f.Name">@f.Name</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="dash-field">
+                                    <label for="adm-d-bfont">Body Font</label>
+                                    <select id="adm-d-bfont" class="auth-input" @bind="_designDraft.DefaultConfig.BodyFont">
+                                        @foreach (var f in _fonts)
+                                        {
+                                            <option value="@f.Name">@f.Name</option>
+                                        }
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="admin-color-row">
+                                <div class="dash-field">
+                                    <label for="adm-d-bg">BG</label>
+                                    <input id="adm-d-bg" type="text" class="auth-input" @bind="_designDraft.DefaultConfig.BgHex" />
+                                </div>
+                                <div class="dash-field">
+                                    <label for="adm-d-surf">Surface</label>
+                                    <input id="adm-d-surf" type="text" class="auth-input" @bind="_designDraft.DefaultConfig.SurfaceHex" />
+                                </div>
+                                <div class="dash-field">
+                                    <label for="adm-d-acc">Accent</label>
+                                    <input id="adm-d-acc" type="text" class="auth-input" @bind="_designDraft.DefaultConfig.AccentHex" />
+                                </div>
+                            </div>
+
+                            <div class="admin-drop-box">
+                                <label class="admin-checkbox">
+                                    <input id="adm-d-weekly" type="checkbox" @bind="_designDraft.IsWeeklyDrop" />
+                                    <span>Feature in Weekly Design Drop</span>
+                                </label>
+                                <div class="dash-field" style="margin-top: 8px;">
+                                    <label for="adm-d-week">Drop Week Label</label>
+                                    <input id="adm-d-week" type="text" class="auth-input" placeholder="2026-W48" @bind="_designDraft.DropWeek" @bind:event="oninput" />
+                                </div>
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(_formError))
+                            {
+                                <p class="collection-picker__error" role="alert">@_formError</p>
+                            }
+
+                            <div class="admin-form-actions">
+                                <button type="submit" class="btn-primary" disabled="@_busy" style="flex: 1; justify-content: center;">
+                                    <Icon Name="save" Size="15" />
+                                    <span>@(_busy ? "Saving..." : _isNewDesign ? "Create Design" : "Save Changes")</span>
+                                </button>
+                            </div>
+                        </form>
+                        break;
+
+                    case "fonts":
+                        <form class="admin-form-card" @onsubmit="SaveFontFormAsync" @onsubmit:preventDefault>
+                            <div class="admin-form-card__head">
+                                <h2>@(_isNewFont ? "Add Curated Font" : $"Edit: {_fontDraft.Name}")</h2>
+                                <button type="button" class="cat-btn-sm" @onclick="ResetFontDraft">Reset</button>
+                            </div>
+
+                            <div class="dash-field">
+                                <label for="adm-f-name">Font Name</label>
+                                <input id="adm-f-name" type="text" class="auth-input" required placeholder="e.g. Bricolage Grotesque"
+                                       @bind="_fontDraft.Name" @bind:event="oninput" />
+                            </div>
+                            <div class="dash-field-row">
+                                <div class="dash-field">
+                                    <label for="adm-f-cat">Category</label>
+                                    <select id="adm-f-cat" class="auth-input" @bind="_fontDraft.Category">
+                                        <option value="display">Display</option>
+                                        <option value="sans">Sans</option>
+                                        <option value="serif">Serif</option>
+                                        <option value="mono">Mono</option>
+                                    </select>
+                                </div>
+                                <div class="dash-field">
+                                    <label for="adm-f-weights">Weights (comma separated)</label>
+                                    <input id="adm-f-weights" type="text" class="auth-input" placeholder="400, 600, 700"
+                                           @bind="_fontWeightsCsv" @bind:event="oninput" />
+                                </div>
+                            </div>
+                            <div class="dash-field">
+                                <label for="adm-f-family">CSS Font Family</label>
+                                <input id="adm-f-family" type="text" class="auth-input" placeholder="'Bricolage Grotesque', sans-serif"
+                                       @bind="_fontDraft.Family" @bind:event="oninput" />
+                            </div>
+                            <div class="dash-field">
+                                <label for="adm-f-url">Google Fonts CSS2 URL (optional auto-built)</label>
+                                <input id="adm-f-url" type="url" class="auth-input" placeholder="https://fonts.googleapis.com/css2?..."
+                                       @bind="_fontDraft.GoogleFontsUrl" @bind:event="oninput" />
+                            </div>
+                            <div class="dash-field">
+                                <label for="adm-f-sample">Sample Text</label>
+                                <input id="adm-f-sample" type="text" class="auth-input" @bind="_fontDraft.SampleText" @bind:event="oninput" />
+                            </div>
+                            <div class="dash-field">
+                                <label for="adm-f-notes">Pairing Notes</label>
+                                <textarea id="adm-f-notes" class="auth-input" rows="2" @bind="_fontDraft.PairingNotes"></textarea>
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(_formError))
+                            {
+                                <p class="collection-picker__error" role="alert">@_formError</p>
+                            }
+
+                            <button type="submit" class="btn-primary" disabled="@_busy" style="width: 100%; justify-content: center;">
+                                <Icon Name="save" Size="15" />
+                                <span>@(_busy ? "Saving..." : _isNewFont ? "Add Font" : "Save Font")</span>
+                            </button>
+                        </form>
+                        break;
+
+                    case "animations":
+                        <form class="admin-form-card" @onsubmit="SaveAnimationFormAsync" @onsubmit:preventDefault>
+                            <div class="admin-form-card__head">
+                                <h2>@(_isNewAnimation ? "Add Animation Pattern" : $"Edit: {_animationDraft.Title}")</h2>
+                                <button type="button" class="cat-btn-sm" @onclick="ResetAnimationDraft">Reset</button>
+                            </div>
+
+                            <div class="dash-field">
+                                <label for="adm-a-title">Title</label>
+                                <input id="adm-a-title" type="text" class="auth-input" required placeholder="e.g. Command Palette Snap"
+                                       value="@_animationDraft.Title"
+                                       @oninput="OnAnimationTitleChanged" />
+                            </div>
+                            <div class="dash-field-row">
+                                <div class="dash-field">
+                                    <label for="adm-a-slug">Slug</label>
+                                    <input id="adm-a-slug" type="text" class="auth-input" required @bind="_animationDraft.Slug" @bind:event="oninput" />
+                                </div>
+                                <div class="dash-field">
+                                    <label for="adm-a-platform">Platform</label>
+                                    <select id="adm-a-platform" class="auth-input" @bind="_animationDraft.Platform">
+                                        <option value="web">Web</option>
+                                        <option value="app">App</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="dash-field-row">
+                                <div class="dash-field">
+                                    <label for="adm-a-demo">Demo Key</label>
+                                    <select id="adm-a-demo" class="auth-input" @bind="_animationDraft.DemoKey">
+                                        @foreach (var dk in DemoKeys)
+                                        {
+                                            <option value="@dk">@dk</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="dash-field">
+                                    <label for="adm-a-trigger">Trigger</label>
+                                    <select id="adm-a-trigger" class="auth-input" @bind="_animationDraft.TriggerType">
+                                        <option value="hover">Hover</option>
+                                        <option value="click">Click</option>
+                                        <option value="loop">Loop</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="dash-field">
+                                <label for="adm-a-cat">Category</label>
+                                <input id="adm-a-cat" type="text" class="auth-input" @bind="_animationDraft.Category" @bind:event="oninput" />
+                            </div>
+                            <div class="dash-field">
+                                <label for="adm-a-desc">Description</label>
+                                <textarea id="adm-a-desc" class="auth-input" rows="2" @bind="_animationDraft.Description"></textarea>
+                            </div>
+                            <div class="dash-field">
+                                <label for="adm-a-css">CSS Snippet</label>
+                                <textarea id="adm-a-css" class="auth-input" rows="3" @bind="_animationDraft.CssSnippet"></textarea>
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(_formError))
+                            {
+                                <p class="collection-picker__error" role="alert">@_formError</p>
+                            }
+
+                            <button type="submit" class="btn-primary" disabled="@_busy" style="width: 100%; justify-content: center;">
+                                <Icon Name="save" Size="15" />
+                                <span>@(_busy ? "Saving..." : _isNewAnimation ? "Add Animation" : "Save Animation")</span>
+                            </button>
+                        </form>
+                        break;
+
+                    case "palettes":
+                        <form class="admin-form-card" @onsubmit="SavePaletteFormAsync" @onsubmit:preventDefault>
+                            <div class="admin-form-card__head">
+                                <h2>@(_isNewPalette ? "Add Color Palette" : $"Edit: {_paletteDraft.Name}")</h2>
+                                <button type="button" class="cat-btn-sm" @onclick="ResetPaletteDraft">Reset</button>
+                            </div>
+
+                            <div class="dash-field">
+                                <label for="adm-p-name">Palette Name</label>
+                                <input id="adm-p-name" type="text" class="auth-input" required placeholder="e.g. Kyoto Cedar"
+                                       @bind="_paletteDraft.Name" @bind:event="oninput" />
+                            </div>
+                            <div class="dash-field-row">
+                                <div class="dash-field">
+                                    <label for="adm-p-mood">Mood</label>
+                                    <input id="adm-p-mood" type="text" class="auth-input" placeholder="Warm Editorial, Technical..."
+                                           @bind="_paletteDraft.Mood" @bind:event="oninput" />
+                                </div>
+                                <div class="dash-field">
+                                    <label for="adm-p-theme">Theme</label>
+                                    <select id="adm-p-theme" class="auth-input" @bind="_paletteDraft.Theme">
+                                        <option value="light">Light</option>
+                                        <option value="dark">Dark</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="admin-color-row">
+                                <div class="dash-field">
+                                    <label for="adm-p-bg">Background</label>
+                                    <input id="adm-p-bg" type="text" class="auth-input" @bind="_paletteDraft.BgHex" />
+                                </div>
+                                <div class="dash-field">
+                                    <label for="adm-p-surf">Surface</label>
+                                    <input id="adm-p-surf" type="text" class="auth-input" @bind="_paletteDraft.SurfaceHex" />
+                                </div>
+                                <div class="dash-field">
+                                    <label for="adm-p-prim">Primary</label>
+                                    <input id="adm-p-prim" type="text" class="auth-input" @bind="_paletteDraft.PrimaryHex" />
+                                </div>
+                            </div>
+                            <div class="admin-color-row">
+                                <div class="dash-field">
+                                    <label for="adm-p-acc">Accent</label>
+                                    <input id="adm-p-acc" type="text" class="auth-input" @bind="_paletteDraft.AccentHex" />
+                                </div>
+                                <div class="dash-field">
+                                    <label for="adm-p-txt">Text</label>
+                                    <input id="adm-p-txt" type="text" class="auth-input" @bind="_paletteDraft.TextHex" />
+                                </div>
+                                <div class="dash-field">
+                                    <label for="adm-p-mut">Muted</label>
+                                    <input id="adm-p-mut" type="text" class="auth-input" @bind="_paletteDraft.MutedHex" />
+                                </div>
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(_formError))
+                            {
+                                <p class="collection-picker__error" role="alert">@_formError</p>
+                            }
+
+                            <button type="submit" class="btn-primary" disabled="@_busy" style="width: 100%; justify-content: center;">
+                                <Icon Name="save" Size="15" />
+                                <span>@(_busy ? "Saving..." : _isNewPalette ? "Add Palette" : "Save Palette")</span>
+                            </button>
+                        </form>
+                        break;
+
+                    case "links":
+                        <form class="admin-form-card" @onsubmit="SaveLinkFormAsync" @onsubmit:preventDefault>
+                            <div class="admin-form-card__head">
+                                <h2>@(_isNewLink ? "Add Curated Website" : $"Edit: {_linkDraft.Title}")</h2>
+                                <button type="button" class="cat-btn-sm" @onclick="ResetLinkDraft">Reset</button>
+                            </div>
+
+                            <div class="dash-field">
+                                <label for="adm-l-title">Site Title</label>
+                                <input id="adm-l-title" type="text" class="auth-input" required placeholder="e.g. Refero Design"
+                                       @bind="_linkDraft.Title" @bind:event="oninput" />
+                            </div>
+                            <div class="dash-field">
+                                <label for="adm-l-url">URL</label>
+                                <input id="adm-l-url" type="url" class="auth-input" required placeholder="https://refero.design"
+                                       @bind="_linkDraft.Url" @bind:event="oninput" />
+                            </div>
+                            <div class="dash-field">
+                                <label for="adm-l-cat">Category</label>
+                                <input id="adm-l-cat" type="text" class="auth-input" placeholder="Pattern Archive, Motion Gallery..."
+                                       @bind="_linkDraft.Category" @bind:event="oninput" />
+                            </div>
+                            <div class="dash-field">
+                                <label for="adm-l-tags">Tags (comma separated)</label>
+                                <input id="adm-l-tags" type="text" class="auth-input" placeholder="web, ios, typography"
+                                       @bind="_linkTagsCsv" @bind:event="oninput" />
+                            </div>
+                            <div class="dash-field">
+                                <label for="adm-l-desc">Description</label>
+                                <textarea id="adm-l-desc" class="auth-input" rows="2" @bind="_linkDraft.Description"></textarea>
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(_formError))
+                            {
+                                <p class="collection-picker__error" role="alert">@_formError</p>
+                            }
+
+                            <button type="submit" class="btn-primary" disabled="@_busy" style="width: 100%; justify-content: center;">
+                                <Icon Name="save" Size="15" />
+                                <span>@(_busy ? "Saving..." : _isNewLink ? "Add Site" : "Save Site")</span>
+                            </button>
+                        </form>
+                        break;
+                }
+            </aside>
+        </div>
+    }
+</section>
+
+@code {
+    private ElementReference _rootRef;
+    private IJSObjectReference? _module;
+
+    private bool _loading = true;
+    private bool _busy;
+    private bool _fontsLoadedInBrowser;
+    private string _activeTab = "designs";
+    private string _search = string.Empty;
+    private bool _weeklyOnly;
+    private string? _formError;
+
+    private IReadOnlyList<DesignRecord> _designs = [];
+    private IReadOnlyList<FontRecord> _fonts = [];
+    private IReadOnlyList<AnimationRecord> _animations = [];
+    private IReadOnlyList<ColorPaletteRecord> _palettes = [];
+    private IReadOnlyList<InspirationLinkRecord> _links = [];
+
+    private bool _isNewDesign = true;
+    private DesignRecord _designDraft = CreateBlankDesign();
+
+    private bool _isNewFont = true;
+    private FontRecord _fontDraft = CreateBlankFont();
+    private string _fontWeightsCsv = "400, 600, 700";
+
+    private bool _isNewAnimation = true;
+    private AnimationRecord _animationDraft = CreateBlankAnimation();
+
+    private bool _isNewPalette = true;
+    private ColorPaletteRecord _paletteDraft = CreateBlankPalette();
+
+    private bool _isNewLink = true;
+    private InspirationLinkRecord _linkDraft = CreateBlankLink();
+    private string _linkTagsCsv = "web, patterns";
+
+    private static readonly (string Key, string Label)[] Tabs =
+    [
+        ("designs", "Designs & Drops"),
+        ("fonts", "Fonts"),
+        ("animations", "Animations"),
+        ("palettes", "Color Palettes"),
+        ("links", "Good Design Sites")
+    ];
+
+    private static readonly string[] TemplateKeys =
+    [
+        "saas-editorial", "analytics-ledger", "split-auth", "tiered-pricing",
+        "creative-portfolio", "minimal-ecommerce", "ai-workspace",
+        "mobile-wallet", "mobile-onboarding", "mobile-fitness", "mobile-passcode", "mobile-shop-feed",
+        "kanban-sprint", "editorial-magazine", "changelog-feed", "bento-feature-grid", "settings-billing",
+        "mobile-music-player", "mobile-booking-card", "mobile-chat-inbox",
+        "brutalist-event", "terminal-cli", "calendar-scheduler", "cinema-streaming",
+        "creator-profile", "crm-data-table", "mobile-weather", "mobile-food-order",
+        "mobile-map-tracker", "mobile-recipe-step"
+    ];
+
+    private static readonly string[] DemoKeys =
+    [
+        "spring-card", "shutter-reveal", "tab-slide", "magnetic-nudge",
+        "skeleton-shimmer", "modal-rise", "sheet-snap", "refresh-orb",
+        "toggle-detent", "stagger-cascade", "press-detent", "toast-settle"
+    ];
+
+    protected override async Task OnInitializedAsync()
+    {
+        Session.SessionChanged += HandleSessionChanged;
+        await LoadCatalogsAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
+            if (firstRender)
+            {
+                await _module.InvokeVoidAsync("initHoverIcons", _rootRef);
+            }
+
+            if (!_fontsLoadedInBrowser && _fonts.Count > 0)
+            {
+                _fontsLoadedInBrowser = true;
+                foreach (var font in _fonts)
+                {
+                    if (!string.IsNullOrWhiteSpace(font.GoogleFontsUrl))
+                    {
+                        await _module.InvokeVoidAsync("loadGoogleFont", font.Name, font.GoogleFontsUrl);
+                    }
+                }
+            }
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    private void HandleSessionChanged()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            await LoadCatalogsAsync(forceRefresh: true);
+            StateHasChanged();
+        });
+    }
+
+    private async Task LoadCatalogsAsync(bool forceRefresh = false)
+    {
+        _loading = true;
+        try
+        {
+            var d = Catalog.GetDesignsAsync(forceRefresh);
+            var f = Catalog.GetFontsAsync(forceRefresh);
+            var a = Catalog.GetAnimationsAsync(forceRefresh);
+            var p = Catalog.GetPalettesAsync(forceRefresh);
+            var l = Catalog.GetInspirationLinksAsync(forceRefresh);
+            await Task.WhenAll(d, f, a, p, l);
+
+            _designs = d.Result;
+            _fonts = f.Result;
+            _animations = a.Result;
+            _palettes = p.Result;
+            _links = l.Result;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private void OpenSignIn() =>
+        AuthModal.Open(AuthMode.SignIn, "Sign in with an admin account to open Admin Studio.");
+
+    private void SelectTab(string tabKey)
+    {
+        _activeTab = tabKey;
+        _formError = null;
+    }
+
+    private string ActiveTabLabel => Tabs.FirstOrDefault(t => t.Key == _activeTab).Label ?? "Catalog";
+
+    private int GetTabCount(string key) => key switch
+    {
+        "designs" => _designs.Count,
+        "fonts" => _fonts.Count,
+        "animations" => _animations.Count,
+        "palettes" => _palettes.Count,
+        "links" => _links.Count,
+        _ => 0
+    };
+
+    private IEnumerable<DesignRecord> FilteredDesigns => _designs.Where(d =>
+        (!_weeklyOnly || d.IsWeeklyDrop) &&
+        (string.IsNullOrWhiteSpace(_search) ||
+         d.Title.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+         d.Slug.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+         d.TemplateKey.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+         (d.DropWeek?.Contains(_search, StringComparison.OrdinalIgnoreCase) ?? false)));
+
+    private IEnumerable<FontRecord> FilteredFonts => _fonts.Where(f =>
+        string.IsNullOrWhiteSpace(_search) ||
+        f.Name.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+        f.Category.Contains(_search, StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<AnimationRecord> FilteredAnimations => _animations.Where(a =>
+        string.IsNullOrWhiteSpace(_search) ||
+        a.Title.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+        a.Category.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+        a.DemoKey.Contains(_search, StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<ColorPaletteRecord> FilteredPalettes => _palettes.Where(p =>
+        string.IsNullOrWhiteSpace(_search) ||
+        p.Name.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+        p.Mood.Contains(_search, StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<InspirationLinkRecord> FilteredLinks => _links.Where(s =>
+        string.IsNullOrWhiteSpace(_search) ||
+        s.Title.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+        s.Category.Contains(_search, StringComparison.OrdinalIgnoreCase) ||
+        s.Tags.Any(t => t.Contains(_search, StringComparison.OrdinalIgnoreCase)));
+
+    private void StartNewWeeklyDrop()
+    {
+        _activeTab = "designs";
+        ResetDesignDraft();
+        _designDraft.IsWeeklyDrop = true;
+        _designDraft.DropWeek = AdminStudioService.CurrentIsoWeekString();
+        _formError = null;
+    }
+
+    private void ResetActiveDraft()
+    {
+        _formError = null;
+        switch (_activeTab)
+        {
+            case "designs": ResetDesignDraft(); break;
+            case "fonts": ResetFontDraft(); break;
+            case "animations": ResetAnimationDraft(); break;
+            case "palettes": ResetPaletteDraft(); break;
+            case "links": ResetLinkDraft(); break;
+        }
+    }
+
+    private void OnDesignTitleChanged(ChangeEventArgs e)
+    {
+        var val = e.Value?.ToString() ?? string.Empty;
+        _designDraft.Title = val;
+        if (_isNewDesign)
+        {
+            _designDraft.Slug = AdminStudioService.Slugify(val);
+            _designDraft.DefaultConfig.BrandName = val;
+            _designDraft.DefaultConfig.Headline = val;
+        }
+    }
+
+    private void OnDesignThemeChanged(ChangeEventArgs e)
+    {
+        var theme = e.Value?.ToString() == "dark" ? "dark" : "light";
+        _designDraft.Theme = theme;
+        _designDraft.DefaultConfig.ThemeMode = theme;
+        if (theme == "dark")
+        {
+            _designDraft.DefaultConfig.BgHex = "#141412";
+            _designDraft.DefaultConfig.SurfaceHex = "#1F1E1A";
+            _designDraft.DefaultConfig.PrimaryHex = "#F5F5F0";
+            _designDraft.DefaultConfig.TextHex = "#F5F5F0";
+            _designDraft.DefaultConfig.MutedHex = "#A8A79F";
+        }
+        else
+        {
+            _designDraft.DefaultConfig.BgHex = "#E8E8E3";
+            _designDraft.DefaultConfig.SurfaceHex = "#DCDCD6";
+            _designDraft.DefaultConfig.PrimaryHex = "#181715";
+            _designDraft.DefaultConfig.TextHex = "#181715";
+            _designDraft.DefaultConfig.MutedHex = "#43423D";
+        }
+    }
+
+    private void EditDesign(DesignRecord d)
+    {
+        _isNewDesign = false;
+        _formError = null;
+        _designDraft = new DesignRecord
+        {
+            Id = d.Id,
+            Slug = d.Slug,
+            Title = d.Title,
+            Description = d.Description,
+            TemplateKey = d.TemplateKey,
+            Platform = d.Platform,
+            ScreenType = d.ScreenType,
+            Theme = d.Theme,
+            PrimaryColorTag = d.PrimaryColorTag,
+            FontsUsed = [.. d.FontsUsed],
+            DefaultConfig = EditorService.CloneConfig(d.DefaultConfig),
+            DropWeek = d.DropWeek,
+            IsWeeklyDrop = d.IsWeeklyDrop,
+            PublishedAt = d.PublishedAt,
+            CreatedAt = d.CreatedAt
+        };
+    }
+
+    private void ResetDesignDraft()
+    {
+        _isNewDesign = true;
+        _designDraft = CreateBlankDesign();
+    }
+
+    private async Task SaveDesignFormAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        _formError = null;
+        try
+        {
+            var saved = await AdminSvc.SaveDesignAsync(_designDraft, _isNewDesign);
+            await LoadCatalogsAsync(forceRefresh: true);
+            Toasts.Show(_isNewDesign ? $"Created design \"{saved.Title}\"" : $"Updated design \"{saved.Title}\"");
+            EditDesign(saved);
+        }
+        catch (Exception ex)
+        {
+            _formError = FormatAdminError(ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ToggleWeeklyDropAsync(DesignRecord d)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            var nextState = !d.IsWeeklyDrop;
+            var updated = await AdminSvc.PublishWeeklyDropAsync(d, nextState, AdminStudioService.CurrentIsoWeekString());
+            await LoadCatalogsAsync(forceRefresh: true);
+            Toasts.Show(nextState ? $"Published \"{updated.Title}\" as Weekly Drop ({updated.DropWeek})" : $"Unpublished Weekly Drop flag on \"{updated.Title}\"");
+        }
+        catch (Exception ex)
+        {
+            Toasts.Show(ex.Message);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteDesignAsync(DesignRecord d)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            await AdminSvc.DeleteDesignAsync(d.Id);
+            await LoadCatalogsAsync(forceRefresh: true);
+            if (!_isNewDesign && _designDraft.Id == d.Id) ResetDesignDraft();
+            Toasts.Show($"Deleted design \"{d.Title}\"");
+        }
+        catch (Exception ex)
+        {
+            Toasts.Show(ex.Message);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void EditFont(FontRecord f)
+    {
+        _isNewFont = false;
+        _formError = null;
+        _fontDraft = new FontRecord
+        {
+            Id = f.Id,
+            Name = f.Name,
+            Family = f.Family,
+            Category = f.Category,
+            Weights = [.. f.Weights],
+            GoogleFontsUrl = f.GoogleFontsUrl,
+            SampleText = f.SampleText,
+            PairingNotes = f.PairingNotes,
+            CreatedAt = f.CreatedAt
+        };
+        _fontWeightsCsv = string.Join(", ", f.Weights);
+    }
+
+    private void ResetFontDraft()
+    {
+        _isNewFont = true;
+        _fontDraft = CreateBlankFont();
+        _fontWeightsCsv = "400, 600, 700";
+    }
+
+    private async Task SaveFontFormAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        _formError = null;
+        try
+        {
+            _fontDraft.Weights = (_fontWeightsCsv ?? string.Empty)
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(s => int.TryParse(s, out var w) ? w : 0)
+                .Where(w => w >= 100 && w <= 900)
+                .ToList();
+
+            var saved = await AdminSvc.SaveFontAsync(_fontDraft, _isNewFont);
+            await LoadCatalogsAsync(forceRefresh: true);
+            Toasts.Show(_isNewFont ? $"Added font \"{saved.Name}\"" : $"Updated font \"{saved.Name}\"");
+            EditFont(saved);
+        }
+        catch (Exception ex)
+        {
+            _formError = FormatAdminError(ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteFontAsync(FontRecord f)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            await AdminSvc.DeleteFontAsync(f.Id);
+            await LoadCatalogsAsync(forceRefresh: true);
+            if (!_isNewFont && _fontDraft.Id == f.Id) ResetFontDraft();
+            Toasts.Show($"Deleted font \"{f.Name}\"");
+        }
+        catch (Exception ex)
+        {
+            Toasts.Show(ex.Message);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void OnAnimationTitleChanged(ChangeEventArgs e)
+    {
+        var val = e.Value?.ToString() ?? string.Empty;
+        _animationDraft.Title = val;
+        if (_isNewAnimation) _animationDraft.Slug = AdminStudioService.Slugify(val);
+    }
+
+    private void EditAnimation(AnimationRecord a)
+    {
+        _isNewAnimation = false;
+        _formError = null;
+        _animationDraft = new AnimationRecord
+        {
+            Id = a.Id,
+            Slug = a.Slug,
+            Title = a.Title,
+            Description = a.Description,
+            Platform = a.Platform,
+            Category = a.Category,
+            DemoKey = a.DemoKey,
+            CssSnippet = a.CssSnippet,
+            TriggerType = a.TriggerType,
+            CreatedAt = a.CreatedAt
+        };
+    }
+
+    private void ResetAnimationDraft()
+    {
+        _isNewAnimation = true;
+        _animationDraft = CreateBlankAnimation();
+    }
+
+    private async Task SaveAnimationFormAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        _formError = null;
+        try
+        {
+            var saved = await AdminSvc.SaveAnimationAsync(_animationDraft, _isNewAnimation);
+            await LoadCatalogsAsync(forceRefresh: true);
+            Toasts.Show(_isNewAnimation ? $"Added animation \"{saved.Title}\"" : $"Updated animation \"{saved.Title}\"");
+            EditAnimation(saved);
+        }
+        catch (Exception ex)
+        {
+            _formError = FormatAdminError(ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteAnimationAsync(AnimationRecord a)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            await AdminSvc.DeleteAnimationAsync(a.Id);
+            await LoadCatalogsAsync(forceRefresh: true);
+            if (!_isNewAnimation && _animationDraft.Id == a.Id) ResetAnimationDraft();
+            Toasts.Show($"Deleted animation \"{a.Title}\"");
+        }
+        catch (Exception ex)
+        {
+            Toasts.Show(ex.Message);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void EditPalette(ColorPaletteRecord p)
+    {
+        _isNewPalette = false;
+        _formError = null;
+        _paletteDraft = new ColorPaletteRecord
+        {
+            Id = p.Id,
+            Name = p.Name,
+            Mood = p.Mood,
+            Theme = p.Theme,
+            BgHex = p.BgHex,
+            SurfaceHex = p.SurfaceHex,
+            PrimaryHex = p.PrimaryHex,
+            AccentHex = p.AccentHex,
+            TextHex = p.TextHex,
+            MutedHex = p.MutedHex,
+            CreatedAt = p.CreatedAt
+        };
+    }
+
+    private void ResetPaletteDraft()
+    {
+        _isNewPalette = true;
+        _paletteDraft = CreateBlankPalette();
+    }
+
+    private async Task SavePaletteFormAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        _formError = null;
+        try
+        {
+            var saved = await AdminSvc.SavePaletteAsync(_paletteDraft, _isNewPalette);
+            await LoadCatalogsAsync(forceRefresh: true);
+            Toasts.Show(_isNewPalette ? $"Added palette \"{saved.Name}\"" : $"Updated palette \"{saved.Name}\"");
+            EditPalette(saved);
+        }
+        catch (Exception ex)
+        {
+            _formError = FormatAdminError(ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeletePaletteAsync(ColorPaletteRecord p)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            await AdminSvc.DeletePaletteAsync(p.Id);
+            await LoadCatalogsAsync(forceRefresh: true);
+            if (!_isNewPalette && _paletteDraft.Id == p.Id) ResetPaletteDraft();
+            Toasts.Show($"Deleted palette \"{p.Name}\"");
+        }
+        catch (Exception ex)
+        {
+            Toasts.Show(ex.Message);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void EditLink(InspirationLinkRecord s)
+    {
+        _isNewLink = false;
+        _formError = null;
+        _linkDraft = new InspirationLinkRecord
+        {
+            Id = s.Id,
+            Title = s.Title,
+            Url = s.Url,
+            Description = s.Description,
+            Category = s.Category,
+            Tags = [.. s.Tags],
+            CreatedAt = s.CreatedAt
+        };
+        _linkTagsCsv = string.Join(", ", s.Tags);
+    }
+
+    private void ResetLinkDraft()
+    {
+        _isNewLink = true;
+        _linkDraft = CreateBlankLink();
+        _linkTagsCsv = "web, patterns";
+    }
+
+    private async Task SaveLinkFormAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        _formError = null;
+        try
+        {
+            _linkDraft.Tags = (_linkTagsCsv ?? string.Empty)
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .ToList();
+
+            var saved = await AdminSvc.SaveLinkAsync(_linkDraft, _isNewLink);
+            await LoadCatalogsAsync(forceRefresh: true);
+            Toasts.Show(_isNewLink ? $"Added site \"{saved.Title}\"" : $"Updated site \"{saved.Title}\"");
+            EditLink(saved);
+        }
+        catch (Exception ex)
+        {
+            _formError = FormatAdminError(ex);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DeleteLinkAsync(InspirationLinkRecord s)
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            await AdminSvc.DeleteLinkAsync(s.Id);
+            await LoadCatalogsAsync(forceRefresh: true);
+            if (!_isNewLink && _linkDraft.Id == s.Id) ResetLinkDraft();
+            Toasts.Show($"Deleted site \"{s.Title}\"");
+        }
+        catch (Exception ex)
+        {
+            Toasts.Show(ex.Message);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static DesignRecord CreateBlankDesign() => new()
+    {
+        TemplateKey = "saas-editorial",
+        Platform = "website",
+        ScreenType = "landing",
+        Theme = "light",
+        PrimaryColorTag = "Brass",
+        DropWeek = AdminStudioService.CurrentIsoWeekString(),
+        DefaultConfig = new DesignConfig
+        {
+            BrandName = "Atelier Dispatch",
+            Headline = "Editorial precision meets live interactive tokens.",
+            Subheadline = "Structured layout grid with verified AA contrast and calibrated brass accents.",
+            PrimaryCta = "Launch Studio",
+            SecondaryCta = "View Specs",
+            HeadingFont = "League Spartan",
+            BodyFont = "Figtree",
+            BgHex = "#E8E8E3",
+            SurfaceHex = "#DCDCD6",
+            PrimaryHex = "#181715",
+            AccentHex = "#BFB21A",
+            TextHex = "#181715",
+            MutedHex = "#43423D",
+            RadiusPx = 4,
+            ThemeMode = "light",
+            ImagePath = "/images/arch-1081.jpg"
+        }
+    };
+
+    private static FontRecord CreateBlankFont() => new()
+    {
+        Category = "sans",
+        SampleText = "The quick brown fox jumps over 42 crisp pixels."
+    };
+
+    private static AnimationRecord CreateBlankAnimation() => new()
+    {
+        Platform = "web",
+        Category = "Micro-interaction",
+        DemoKey = "spring-card",
+        TriggerType = "hover",
+        CssSnippet = "transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);"
+    };
+
+    private static ColorPaletteRecord CreateBlankPalette() => new()
+    {
+        Mood = "Editorial Contrast",
+        Theme = "light"
+    };
+
+    private static InspirationLinkRecord CreateBlankLink() => new()
+    {
+        Category = "Pattern Archive"
+    };
+
+    private static string FormatAdminError(Exception ex)
+    {
+        var msg = ex.Message ?? "Request failed.";
+        if (msg.Contains("23505", StringComparison.Ordinal) || msg.Contains("duplicate key", StringComparison.OrdinalIgnoreCase))
+        {
+            return "A catalog entry with this slug or name already exists. Use a unique title/slug or edit the existing item.";
+        }
+        if (msg.Contains("42501", StringComparison.Ordinal) || msg.Contains("row-level security", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Blocked by Supabase Row-Level Security: admin role is required.";
+        }
+        return msg;
+    }
+
+    private static string Capitalize(string v) =>
+        string.IsNullOrWhiteSpace(v) ? string.Empty : char.ToUpperInvariant(v[0]) + v[1..].ToLowerInvariant();
+
+    public async ValueTask DisposeAsync()
+    {
+        Session.SessionChanged -= HandleSessionChanged;
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { }
+        }
+    }
+}

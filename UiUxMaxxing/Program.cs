@@ -36,6 +36,10 @@ builder.Services.AddScoped<AuthenticationStateProvider>(sp => sp.GetRequiredServ
 builder.Services.AddScoped<AuthModalService>();
 builder.Services.AddScoped<CatalogService>();
 builder.Services.AddScoped<EditorService>();
+builder.Services.AddScoped<CollectionService>();
+builder.Services.AddScoped<CollectionPickerService>();
+builder.Services.AddScoped<ImportService>();
+builder.Services.AddScoped<AdminStudioService>();
 builder.Services.AddSingleton<LandingSpecimenService>();
 
 var app = builder.Build();

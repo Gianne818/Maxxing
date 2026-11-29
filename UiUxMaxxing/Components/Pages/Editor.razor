@@ -5,6 +5,7 @@
 @inject EditorService EditorSvc
 @inject SupabaseSessionService Session
 @inject AuthModalService AuthModal
+@inject CollectionPickerService CollectionPicker
 @inject ToastService Toasts
 @inject NavigationManager Nav
 @inject IJSRuntime JS
@@ -90,6 +91,12 @@
                             disabled="@_saving"
                             @onclick="() => SaveDesignAsync(saveAsCopy: true)">
                         <span>Save copy</span>
+                    </button>
+                    <button type="button"
+                            class="editor-tool-btn"
+                            @onclick="() => CollectionPicker.Open(CollectionItemTypes.SavedDesign, _currentSavedId.Value, _designTitle)">
+                        <Icon Name="folder" Size="15" />
+                        <span>Boards</span>
                     </button>
                 }
             </div>

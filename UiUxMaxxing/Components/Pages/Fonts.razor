@@ -2,8 +2,7 @@
 @inject CatalogService Catalog
 @inject IJSRuntime JS
 @inject ToastService Toasts
-@inject SupabaseSessionService Session
-@inject AuthModalService AuthModal
+@inject CollectionPickerService CollectionPicker
 @implements IAsyncDisposable
 
 <PageTitle>Collection of Fonts — UI/UX Maxxing</PageTitle>
@@ -121,7 +120,7 @@
                                 <span>Copy CSS</span>
                             </button>
                         </div>
-                        <button type="button" class="cat-btn-sm" aria-label="Save @font.Name" @onclick="HandleSave">
+                        <button type="button" class="cat-btn-sm" aria-label="Save @font.Name" @onclick="() => HandleSave(font)">
                             <Icon Name="heart" Size="14" />
                             <span>Save</span>
                         </button>
@@ -193,15 +192,9 @@
         Toasts.Show($"Copied CSS for {font.Name}");
     }
 
-    private void HandleSave()
+    private void HandleSave(FontRecord font)
     {
-        if (!Session.IsAuthenticated)
-        {
-            AuthModal.Open(AuthMode.SignIn, "Sign in to bookmark fonts into your collections.");
-            return;
-        }
-
-        Toasts.Show("Collection picker arrives in Phase 6");
+        CollectionPicker.Open(CollectionItemTypes.Font, font.Id, font.Name);
     }
 
     public async ValueTask DisposeAsync()

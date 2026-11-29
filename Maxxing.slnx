@@ -1,3 +1,4 @@
 <Solution>
+  <Project Path="UiUxMaxxing.Tests/UiUxMaxxing.Tests.csproj" />
   <Project Path="UiUxMaxxing/UiUxMaxxing.csproj" />
 </Solution>

@@ -1,0 +1,307 @@
+@inject CollectionPickerService Picker
+@inject CollectionService Collections
+@inject ToastService Toasts
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<dialog class="mx-dialog collection-picker-dialog"
+        closedby="any"
+        aria-labelledby="collection-picker-title"
+        @ref="_dialogRef">
+    <div class="mx-dialog__header">
+        <div>
+            <h1 id="collection-picker-title" class="mx-dialog__title">Save to Collection</h1>
+            @if (Picker.CurrentRequest is not null)
+            {
+                <p class="collection-picker__sub">
+                    <span class="cat-chip">@CollectionItemTypes.Label(Picker.CurrentRequest.ItemType)</span>
+                    <span>@Picker.CurrentRequest.ItemTitle</span>
+                </p>
+            }
+        </div>
+        <button type="button"
+                class="mx-dialog__close"
+                aria-label="Close collection picker"
+                @onclick="CloseAsync">
+            <Icon Name="x" Size="18" />
+        </button>
+    </div>
+
+    @if (Picker.IsOpen && Picker.CurrentRequest is not null)
+    {
+        <div class="collection-picker__body">
+            @if (_loading)
+            {
+                <div class="collection-picker__loading">
+                    <div class="cat-skeleton" style="height: 44px;"></div>
+                    <div class="cat-skeleton" style="height: 44px;"></div>
+                </div>
+            }
+            else
+            {
+                <ul class="collection-picker__list" aria-label="Your collections">
+                    @foreach (var col in _collections)
+                    {
+                        var isMember = _memberCollectionIds.Contains(col.Id);
+                        var isBusy = _busyCollectionId == col.Id;
+                        <li>
+                            <button type="button"
+                                    class="collection-picker__row"
+                                    aria-pressed="@(isMember ? "true" : "false")"
+                                    disabled="@isBusy"
+                                    @onclick="() => ToggleCollectionAsync(col)">
+                                <span class="collection-picker__check" aria-hidden="true">
+                                    @if (isMember)
+                                    {
+                                        <Icon Name="check" Size="14" StrokeWidth="2.6" />
+                                    }
+                                </span>
+                                <span class="collection-picker__info">
+                                    <span class="collection-picker__name">
+                                        @if (col.IsDefaultFavorites)
+                                        {
+                                            <Icon Name="heart" Size="14" Filled="isMember" />
+                                        }
+                                        else
+                                        {
+                                            <Icon Name="folder" Size="14" />
+                                        }
+                                        <span>@col.Name</span>
+                                    </span>
+                                    @if (!string.IsNullOrWhiteSpace(col.Description))
+                                    {
+                                        <span class="collection-picker__desc">@col.Description</span>
+                                    }
+                                </span>
+                                <span class="collection-picker__state">
+                                    @(isBusy ? "Saving..." : isMember ? "Saved" : "Add")
+                                </span>
+                            </button>
+                        </li>
+                    }
+                </ul>
+            }
+
+            <form class="collection-picker__create" @onsubmit="CreateAndAddAsync" @onsubmit:preventDefault>
+                <label for="picker-new-collection" class="collection-picker__create-label">
+                    Or create a new board
+                </label>
+                <div class="collection-picker__create-row">
+                    <input id="picker-new-collection"
+                           type="text"
+                           class="auth-input"
+                           maxlength="60"
+                           placeholder="e.g. Q4 Client Sprint"
+                           @bind="_newCollectionName"
+                           @bind:event="oninput" />
+                    <button type="submit"
+                            class="btn-ink"
+                            disabled="@(_creating || string.IsNullOrWhiteSpace(_newCollectionName))">
+                        <Icon Name="plus" Size="15" />
+                        <span>@(_creating ? "Adding..." : "Create & add")</span>
+                    </button>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(_errorMessage))
+                {
+                    <p class="collection-picker__error" role="alert">@_errorMessage</p>
+                }
+            </form>
+
+            <div class="collection-picker__footer">
+                <a class="btn-ghost" href="/dashboard" @onclick="CloseAsync">
+                    <Icon Name="layout-grid" Size="15" />
+                    <span>Open Dashboard</span>
+                </a>
+                <button type="button" class="btn-primary" @onclick="CloseAsync">
+                    Done
+                </button>
+            </div>
+        </div>
+    }
+</dialog>
+
+@code {
+    private ElementReference _dialogRef;
+    private IJSObjectReference? _module;
+    private DotNetObjectReference<CollectionPickerDialog>? _selfRef;
+    private bool _renderedOpen;
+
+    private IReadOnlyList<CollectionRecord> _collections = [];
+    private HashSet<Guid> _memberCollectionIds = [];
+    private bool _loading;
+    private bool _creating;
+    private Guid? _busyCollectionId;
+    private string _newCollectionName = string.Empty;
+    private string? _errorMessage;
+
+    protected override void OnInitialized()
+    {
+        Picker.StateChanged += HandlePickerStateChanged;
+    }
+
+    private void HandlePickerStateChanged()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            if (Picker.IsOpen && Picker.CurrentRequest is not null)
+            {
+                _errorMessage = null;
+                _newCollectionName = string.Empty;
+                await LoadMembershipAsync();
+            }
+            StateHasChanged();
+        });
+    }
+
+    private async Task LoadMembershipAsync()
+    {
+        if (Picker.CurrentRequest is null)
+        {
+            return;
+        }
+
+        _loading = true;
+        StateHasChanged();
+
+        try
+        {
+            _collections = await Collections.GetUserCollectionsAsync();
+            _memberCollectionIds = await Collections.GetCollectionIdsForItemAsync(
+                Picker.CurrentRequest.ItemType,
+                Picker.CurrentRequest.ItemId);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _selfRef = DotNetObjectReference.Create(this);
+        }
+
+        if (Picker.IsOpen && !_renderedOpen)
+        {
+            _renderedOpen = true;
+            try
+            {
+                _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
+                await _module.InvokeVoidAsync("openModalDialog", _dialogRef, _selfRef);
+                await _module.InvokeVoidAsync("initHoverIcons", _dialogRef);
+            }
+            catch (JSDisconnectedException) { }
+        }
+        else if (!Picker.IsOpen && _renderedOpen)
+        {
+            _renderedOpen = false;
+            try
+            {
+                _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
+                await _module.InvokeVoidAsync("closeModalDialog", _dialogRef);
+            }
+            catch (JSDisconnectedException) { }
+        }
+    }
+
+    private async Task ToggleCollectionAsync(CollectionRecord col)
+    {
+        if (Picker.CurrentRequest is null || _busyCollectionId.HasValue)
+        {
+            return;
+        }
+
+        _busyCollectionId = col.Id;
+        _errorMessage = null;
+        try
+        {
+            var added = await Collections.ToggleItemInCollectionAsync(
+                col.Id,
+                Picker.CurrentRequest.ItemType,
+                Picker.CurrentRequest.ItemId);
+
+            if (added)
+            {
+                _memberCollectionIds.Add(col.Id);
+                Toasts.Show($"Saved to {col.Name}");
+            }
+            else
+            {
+                _memberCollectionIds.Remove(col.Id);
+                Toasts.Show($"Removed from {col.Name}");
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
+        finally
+        {
+            _busyCollectionId = null;
+        }
+    }
+
+    private async Task CreateAndAddAsync()
+    {
+        if (Picker.CurrentRequest is null || string.IsNullOrWhiteSpace(_newCollectionName) || _creating)
+        {
+            return;
+        }
+
+        _creating = true;
+        _errorMessage = null;
+        try
+        {
+            var created = await Collections.CreateCollectionAsync(_newCollectionName);
+            await Collections.AddItemToCollectionIfMissingAsync(
+                created.Id,
+                Picker.CurrentRequest.ItemType,
+                Picker.CurrentRequest.ItemId);
+
+            _newCollectionName = string.Empty;
+            _collections = await Collections.GetUserCollectionsAsync(forceRefresh: true);
+            _memberCollectionIds = await Collections.GetCollectionIdsForItemAsync(
+                Picker.CurrentRequest.ItemType,
+                Picker.CurrentRequest.ItemId);
+
+            Toasts.Show($"Created \"{created.Name}\" and saved item");
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ex.Message;
+        }
+        finally
+        {
+            _creating = false;
+        }
+    }
+
+    private Task CloseAsync()
+    {
+        Picker.Close();
+        return Task.CompletedTask;
+    }
+
+    [JSInvokable]
+    public void OnDialogClosedFromJs()
+    {
+        _renderedOpen = false;
+        Picker.Close();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Picker.StateChanged -= HandlePickerStateChanged;
+        _selfRef?.Dispose();
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { }
+        }
+    }
+}

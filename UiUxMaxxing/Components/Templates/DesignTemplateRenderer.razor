@@ -1,18 +1,21 @@
 <div id="@ElementId"
-     class="tpl-stage @(Compact ? "tpl-stage--compact" : string.Empty) @(IsMobileTemplate ? "tpl-stage--mobile" : string.Empty)"
+     class="tpl-stage @(Compact ? "tpl-stage--compact" : string.Empty) @(IsMobileTemplate ? "tpl-stage--mobile" : string.Empty) @(TemplateKey == "brutalist-event" ? "tpl-stage--brutalist" : string.Empty) @(TemplateKey == "mobile-weather" ? "tpl-stage--weather" : string.Empty)"
      data-ui
      data-scheme="@Config.ThemeMode"
      style="@RootStyle">
 
-    <div class="tpl-topbar">
-        <div class="tpl-brand">
-            <span class="tpl-brand-dot" style="background-color: @Config.AccentHex; border-radius: @(Math.Min(RadiusPx, 999))px;"></span>
-            <span>@SafeBrand</span>
+    @if (!UsesCustomChrome)
+    {
+        <div class="tpl-topbar">
+            <div class="tpl-brand">
+                <span class="tpl-brand-dot" style="background-color: @Config.AccentHex; border-radius: @(Math.Min(RadiusPx, 999))px;"></span>
+                <span>@SafeBrand</span>
+            </div>
+            <div class="tpl-meta-label" style="color: @Config.MutedHex;">
+                <span>@Config.HeadingFont</span>
+            </div>
         </div>
-        <div class="tpl-meta-label" style="color: @Config.MutedHex;">
-            <span>@Config.HeadingFont</span>
-        </div>
-    </div>
+    }
 
     @switch (TemplateKey)
     {
@@ -405,6 +408,195 @@
             </div>
             break;
 
+        case "brutalist-event":
+            <div class="tpl-brutalist" style="border-color: @Config.PrimaryHex;">
+                <div class="tpl-brutalist__head" style="background-color: @Config.AccentHex; color: @AccentInkHex; border-color: @Config.PrimaryHex;">
+                    <span>@SafeBrand.ToUpperInvariant()</span>
+                    <span>NOV 29 · ZRH</span>
+                </div>
+                <div class="tpl-brutalist__body">
+                    <h3 class="tpl-h3" style="font-family: @EffectiveHeadingCss; text-transform: uppercase; letter-spacing: -0.02em;">@SafeHeadline</h3>
+                    <p class="tpl-sub" style="color: @Config.MutedHex;">@SafeSubheadline</p>
+                </div>
+                <div class="tpl-ticket-stub" style="border-color: @Config.PrimaryHex;">
+                    <span style="font-size: 11px; font-weight: 700;">ADMIT ONE · #048</span>
+                    <span style="background-color: @Config.PrimaryHex; color: @Config.BgHex; padding: 6px 12px; font-size: 11px; font-weight: 700; text-transform: uppercase;">@SafePrimaryCta</span>
+                </div>
+            </div>
+            break;
+
+        case "terminal-cli":
+            <div class="tpl-terminal-win">
+                <div class="tpl-terminal-bar" style="background-color: @Config.SurfaceHex; border-color: color-mix(in srgb, @Config.TextHex 14%, transparent);">
+                    <div class="tpl-terminal-dots">
+                        <span style="background-color: #EF4444;"></span>
+                        <span style="background-color: #F59E0B;"></span>
+                        <span style="background-color: #22C55E;"></span>
+                    </div>
+                    <span style="font-size: 11px; color: @Config.MutedHex;">quickstart.sh — @SafeBrand</span>
+                </div>
+                <div class="tpl-terminal-grid">
+                    <div class="tpl-terminal-nav" style="color: @Config.MutedHex;">
+                        <span style="color: @Config.AccentHex; font-weight: 700;">01 Setup</span>
+                        <span>02 Tokens</span>
+                        <span>03 Export</span>
+                    </div>
+                    <div class="tpl-terminal-code" style="background-color: @Config.SurfaceHex; border-radius: @(RadiusPx)px;">
+                        <div style="font-weight: 700; font-family: @EffectiveHeadingCss; color: @Config.TextHex;">$ @SafeHeadline</div>
+                        <div style="color: @Config.MutedHex;">› Fetching 30 UI schemas...</div>
+                        <div style="color: @Config.AccentHex;">✓ Ready in 140ms</div>
+                    </div>
+                </div>
+            </div>
+            break;
+
+        case "calendar-scheduler":
+            <div class="tpl-body">
+                <h3 class="tpl-h3" style="font-family: @EffectiveHeadingCss;">@SafeHeadline</h3>
+                <div class="tpl-cal-grid">
+                    <div class="tpl-cal-box" style="background-color: @Config.SurfaceHex; border-radius: @(RadiusPx)px;">
+                        <div class="tpl-cal-days">
+                            @for (var day = 10; day <= 23; day++)
+                            {
+                                var selected = day == 17;
+                                <span class="tpl-cal-day" style="background-color: @(selected ? Config.AccentHex : "transparent"); color: @(selected ? AccentInkHex : Config.TextHex); border-radius: @(Math.Min(RadiusPx, 6))px;">@day</span>
+                            }
+                        </div>
+                    </div>
+                    <div class="tpl-cal-slots">
+                        <span class="tpl-cal-slot" style="background-color: @Config.SurfaceHex; border-radius: @(RadiusPx)px;">10:00</span>
+                        <span class="tpl-cal-slot" style="background-color: @Config.AccentHex; color: @AccentInkHex; border-radius: @(RadiusPx)px; font-weight: 700;">11:30</span>
+                        <span class="tpl-cal-slot" style="background-color: @Config.SurfaceHex; border-radius: @(RadiusPx)px;">14:00</span>
+                    </div>
+                </div>
+            </div>
+            break;
+
+        case "cinema-streaming":
+            <div class="tpl-cinema-hero" style="border-radius: @(RadiusPx)px;">
+                <img src="@ImageSrc" alt="@ImageAlt" loading="lazy" />
+                <div class="tpl-cinema-scrim" style="background: linear-gradient(180deg, rgba(12,11,14,0.18) 0%, @Config.BgHex 88%);">
+                    <div style="display: flex; gap: 6px; font-size: 10px; font-weight: 700;">
+                        <span style="background-color: @Config.AccentHex; color: @AccentInkHex; padding: 2px 6px; border-radius: 3px;">4K HDR</span>
+                        <span style="background-color: rgba(255,255,255,0.16); color: #FFF; padding: 2px 6px; border-radius: 3px;">@SafeBrand</span>
+                    </div>
+                    <h3 class="tpl-h3" style="font-family: @EffectiveHeadingCss; color: @Config.TextHex; margin-top: 6px;">@SafeHeadline</h3>
+                    <div class="tpl-cta-row" style="margin-top: 4px;">
+                        <span class="tpl-btn-sm" style="background-color: @Config.AccentHex; color: @AccentInkHex; border-radius: @(RadiusPx)px;">@SafePrimaryCta</span>
+                        <span class="tpl-btn-sm" style="background-color: @Config.SurfaceHex; color: @Config.TextHex; border-radius: @(RadiusPx)px;">@SafeSecondaryCta</span>
+                    </div>
+                </div>
+            </div>
+            break;
+
+        case "creator-profile":
+            <div class="tpl-body" style="gap: 8px;">
+                <div class="tpl-creator-banner" style="background-color: @Config.AccentHex; border-radius: @(RadiusPx)px;"></div>
+                <div style="display: flex; align-items: flex-end; justify-content: space-between; margin-top: -24px; padding: 0 8px;">
+                    <span class="tpl-creator-avatar" style="background-color: @Config.PrimaryHex; color: @Config.BgHex; border-color: @Config.BgHex;">MS</span>
+                    <span style="font-size: 11px; font-weight: 700; color: @Config.MutedHex;">14.2k followers</span>
+                </div>
+                <h3 class="tpl-h3-sm" style="font-family: @EffectiveHeadingCss; margin-top: 2px;">@SafeHeadline</h3>
+                <div style="display: flex; flex-direction: column; gap: 6px;">
+                    <span class="tpl-btn-primary" style="background-color: @Config.PrimaryHex; color: @Config.BgHex; border-radius: @(RadiusPx)px; width: 100%;">@SafePrimaryCta</span>
+                    <span class="tpl-btn-secondary" style="background-color: @Config.SurfaceHex; color: @Config.TextHex; border-radius: @(RadiusPx)px; width: 100%;">@SafeSecondaryCta</span>
+                </div>
+            </div>
+            break;
+
+        case "crm-data-table":
+            <div class="tpl-body">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <h3 class="tpl-h3" style="font-family: @EffectiveHeadingCss;">@SafeHeadline</h3>
+                    <span class="tpl-btn-sm" style="background-color: @Config.AccentHex; color: @AccentInkHex; border-radius: @(RadiusPx)px;">@SafePrimaryCta</span>
+                </div>
+                <div class="tpl-table" style="background-color: @Config.SurfaceHex; border-radius: @(RadiusPx)px;">
+                    <div class="tpl-table-row tpl-table-head" style="color: @Config.MutedHex;">
+                        <span>Account</span><span>Stage</span><span style="text-align: right;">MRR</span>
+                    </div>
+                    <div class="tpl-table-row">
+                        <strong>Northwind</strong><span style="color: @Config.AccentHex;">● Closing</span><span style="text-align: right;">$8,400</span>
+                    </div>
+                    <div class="tpl-table-row">
+                        <strong>Atelier Co</strong><span>● Review</span><span style="text-align: right;">$4,200</span>
+                    </div>
+                    <div class="tpl-table-row">
+                        <strong>Relay Labs</strong><span style="color: @Config.AccentHex;">● Active</span><span style="text-align: right;">$12,900</span>
+                    </div>
+                </div>
+            </div>
+            break;
+
+        case "mobile-weather":
+            <div class="tpl-mobile-shell tpl-weather-card" style="border-color: color-mix(in srgb, @Config.TextHex 18%, transparent); border-radius: @(Math.Max(RadiusPx, 18))px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11px;">
+                    <span>@SafeHeadline</span>
+                    <span style="color: @Config.AccentHex; font-weight: 700;">UV 2</span>
+                </div>
+                <div class="tpl-weather-temp" style="font-family: @EffectiveHeadingCss;">18°</div>
+                <div style="font-size: 11px; color: @Config.MutedHex;">H: 21° · L: 13°</div>
+                <div class="tpl-weather-hours" style="background-color: color-mix(in srgb, @Config.SurfaceHex 78%, transparent); border-radius: @(Math.Max(RadiusPx - 8, 8))px;">
+                    <div><span>Now</span><strong>18°</strong></div>
+                    <div><span>14h</span><strong>20°</strong></div>
+                    <div><span>17h</span><strong>17°</strong></div>
+                    <div><span>20h</span><strong>14°</strong></div>
+                </div>
+            </div>
+            break;
+
+        case "mobile-food-order":
+            <div class="tpl-mobile-shell" style="border-color: color-mix(in srgb, @Config.TextHex 16%, transparent); border-radius: @(Math.Max(RadiusPx + 4, 14))px;">
+                <div class="tpl-mobile-img" style="border-radius: @(Math.Max(RadiusPx - 4, 6))px; position: relative;">
+                    <img src="@ImageSrc" alt="@ImageAlt" loading="lazy" />
+                    <span class="tpl-chip-inline" style="position: absolute; bottom: 6px; left: 6px; background-color: @Config.BgHex; color: @Config.TextHex; border-radius: 999px;">15–20 min</span>
+                </div>
+                <h3 class="tpl-h3-sm" style="font-family: @EffectiveHeadingCss;">@SafeHeadline</h3>
+                <div class="tpl-tx-row" style="background-color: @Config.SurfaceHex; border-radius: @(Math.Max(RadiusPx - 6, 4))px;">
+                    <span>Oat milk · Less ice</span>
+                    <strong>+$0.80</strong>
+                </div>
+                <div class="tpl-btn-primary" style="background-color: @Config.PrimaryHex; color: @Config.BgHex; border-radius: @(RadiusPx)px; text-align: center;">@SafePrimaryCta</div>
+            </div>
+            break;
+
+        case "mobile-map-tracker":
+            <div class="tpl-mobile-shell" style="border-color: color-mix(in srgb, @Config.TextHex 16%, transparent); border-radius: @(Math.Max(RadiusPx + 4, 16))px;">
+                <div class="tpl-map-box" style="background-color: @Config.SurfaceHex; border-radius: @(Math.Max(RadiusPx - 4, 8))px;">
+                    <svg class="tpl-map-svg" viewBox="0 0 220 96" fill="none" aria-hidden="true">
+                        <path d="M0 24H220M0 58H220M54 0V96M148 0V96" stroke="@Config.MutedHex" stroke-opacity="0.22" stroke-width="6" />
+                        <path d="M26 76 L88 54 L134 54 L188 20" stroke="@Config.AccentHex" stroke-width="3.5" stroke-dasharray="6 4" stroke-linecap="round" />
+                        <circle cx="26" cy="76" r="6" fill="@Config.PrimaryHex" />
+                        <circle cx="188" cy="20" r="7" fill="@Config.AccentHex" />
+                    </svg>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <div>
+                        <h3 class="tpl-h3-sm" style="font-family: @EffectiveHeadingCss;">@SafeHeadline</h3>
+                        <span style="font-size: 11px; color: @Config.MutedHex;">Plate 8X2 · 420m</span>
+                    </div>
+                    <span class="tpl-btn-sm" style="background-color: @Config.AccentHex; color: @AccentInkHex; border-radius: 999px;">@SafePrimaryCta</span>
+                </div>
+            </div>
+            break;
+
+        case "mobile-recipe-step":
+            <div class="tpl-mobile-shell" style="border-color: color-mix(in srgb, @Config.TextHex 16%, transparent); border-radius: @(Math.Max(RadiusPx + 4, 14))px;">
+                <div style="display: flex; justify-content: space-between; align-items: center;">
+                    <span style="font-size: 10px; font-weight: 700; color: @Config.AccentHex; letter-spacing: 0.06em;">STEP 02 / 05</span>
+                    <span class="tpl-recipe-timer" style="background-color: @Config.SurfaceHex; color: @Config.TextHex; border-radius: 999px;">08:30</span>
+                </div>
+                <h3 class="tpl-h3-sm" style="font-family: @EffectiveHeadingCss;">@SafeHeadline</h3>
+                <div class="tpl-chip-row">
+                    <span class="tpl-chip-inline" style="background-color: @Config.SurfaceHex; border-radius: @(RadiusPx)px;">400g Flour</span>
+                    <span class="tpl-chip-inline" style="background-color: @Config.SurfaceHex; border-radius: @(RadiusPx)px;">12g Salt</span>
+                </div>
+                <div style="display: flex; gap: 6px; margin-top: 2px;">
+                    <span class="tpl-btn-sm" style="flex: 1; text-align: center; background-color: @Config.AccentHex; color: @AccentInkHex; border-radius: @(RadiusPx)px;">@SafePrimaryCta</span>
+                    <span class="tpl-btn-sm" style="background-color: @Config.SurfaceHex; color: @Config.TextHex; border-radius: @(RadiusPx)px;">@SafeSecondaryCta</span>
+                </div>
+            </div>
+            break;
+
         default: // "saas-editorial" and any custom template_key
             <div class="tpl-body">
                 <h3 class="tpl-h3" style="font-family: @EffectiveHeadingCss;">@SafeHeadline</h3>
@@ -436,6 +628,10 @@
 
     private bool IsMobileTemplate => TemplateKey.StartsWith("mobile-", StringComparison.OrdinalIgnoreCase);
 
+    private bool UsesCustomChrome => TemplateKey is
+        "brutalist-event" or "terminal-cli" or "cinema-streaming" or "creator-profile"
+        or "mobile-weather" or "mobile-food-order" or "mobile-map-tracker" or "mobile-recipe-step";
+
     private string EffectiveHeadingCss => !string.IsNullOrWhiteSpace(HeadingFontCss)
         ? HeadingFontCss
         : $"'{Config.HeadingFont}', sans-serif";
@@ -444,8 +640,22 @@
         ? BodyFontCss
         : $"'{Config.BodyFont}', sans-serif";
 
-    private string RootStyle =>
-        $"background-color: {Config.BgHex}; color: {Config.TextHex}; accent-color: {Config.AccentHex}; font-family: {EffectiveBodyCss}; border-radius: {RadiusPx + 6}px;";
+    private string RootStyle
+    {
+        get
+        {
+            var baseStyle = $"background-color: {Config.BgHex}; color: {Config.TextHex}; accent-color: {Config.AccentHex}; font-family: {EffectiveBodyCss}; border-radius: {RadiusPx + 6}px;";
+            if (TemplateKey == "brutalist-event")
+            {
+                return $"{baseStyle} border: 2px solid {Config.PrimaryHex}; box-shadow: 4px 4px 0 {Config.PrimaryHex};";
+            }
+            if (TemplateKey == "mobile-weather")
+            {
+                return $"{baseStyle} background-image: linear-gradient(165deg, {Config.BgHex} 0%, color-mix(in srgb, {Config.AccentHex} 34%, {Config.BgHex}) 100%);";
+            }
+            return baseStyle;
+        }
+    }
 
     private string AccentInkHex =>
         ColorContrastHelper.CalculateRatio("#181715", Config.AccentHex)
