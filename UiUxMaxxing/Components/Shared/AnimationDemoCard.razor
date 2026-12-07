@@ -45,6 +45,9 @@
                 <Icon Name="copy" Size="14" />
                 <span>Copy CSS</span>
             </button>
+            <a class="cat-btn-sm" href="@($"/editor?animation={Uri.EscapeDataString(Item.DemoKey)}")">
+                Use in Editor
+            </a>
         </div>
         <button type="button" class="cat-btn-sm" aria-label="Save @Item.Title" @onclick="HandleSave">
             <Icon Name="heart" Size="14" />

@@ -4,11 +4,14 @@
 <div class="toast-stack" aria-live="polite" aria-atomic="true">
     @foreach (var item in Toasts.Messages)
     {
-        <div class="toast-item" role="status">
+        <div class="toast-item"
+             role="status"
+             @onpointerenter="() => Toasts.Pause(item.Id)"
+             @onpointerleave="() => Toasts.Resume(item.Id)">
             <span>@item.Text</span>
             <button type="button"
+                    class="toast-dismiss"
                     aria-label="Dismiss notification"
-                    style="border: 0; background: transparent; cursor: pointer; padding: 2px; display: inline-flex;"
                     @onclick="() => Toasts.Dismiss(item.Id)">
                 <Icon Name="x" Size="14" />
             </button>

@@ -1,0 +1,59 @@
+<div class="motion-picker-row">
+    <select id="@Id"
+            class="filter-select motion-picker-select"
+            aria-label="@AriaLabel"
+            value="@Value"
+            @onchange="HandleChangedAsync">
+        <option value="none">None (static)</option>
+        @if (CoreOptions.Count > 0)
+        {
+            <optgroup label="Core Motion">
+                @foreach (var opt in CoreOptions)
+                {
+                    <option value="@opt.Key">@opt.Title</option>
+                }
+            </optgroup>
+        }
+        @if (DynamicOptions.Count > 0)
+        {
+            <optgroup label="Dynamic Motion">
+                @foreach (var opt in DynamicOptions)
+                {
+                    <option value="@opt.Key">@opt.Title</option>
+                }
+            </optgroup>
+        }
+    </select>
+
+    @if (!string.IsNullOrWhiteSpace(Value) && Value != "none")
+    {
+        <button type="button"
+                class="block-remove-btn"
+                title="Preview @AriaLabel"
+                aria-label="Preview @AriaLabel"
+                @onclick="() => OnPreview.InvokeAsync()">
+            <Icon Name="play" Size="13" />
+        </button>
+    }
+</div>
+
+@code {
+    [Parameter] public string? Id { get; set; }
+    [Parameter] public string AriaLabel { get; set; } = "Select animation";
+    [Parameter] public string Value { get; set; } = "none";
+    [Parameter, EditorRequired] public IReadOnlyList<EditorAnimationOption> Options { get; set; } = [];
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public EventCallback OnPreview { get; set; }
+
+    private IReadOnlyList<EditorAnimationOption> CoreOptions =>
+        Options.Where(o => o.Group == "Core Motion").ToList();
+
+    private IReadOnlyList<EditorAnimationOption> DynamicOptions =>
+        Options.Where(o => o.Group == "Dynamic Motion").ToList();
+
+    private Task HandleChangedAsync(ChangeEventArgs e)
+    {
+        var next = EditorMotionPresets.Normalize(e.Value?.ToString());
+        return ValueChanged.InvokeAsync(next);
+    }
+}

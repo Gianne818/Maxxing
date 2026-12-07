@@ -27,7 +27,7 @@
         (() => {
             if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
             const mark = () => {
-                const els = document.querySelectorAll('[data-reveal]:not(.is-in), [data-reveal-single]:not(.is-in)');
+                const els = document.querySelectorAll('[data-reveal]:not(.is-in):not([data-reveal-bound]), [data-reveal-single]:not(.is-in):not([data-reveal-bound])');
                 if (!els.length || !('IntersectionObserver' in window)) return;
                 const io = new IntersectionObserver((entries) => {
                     for (const e of entries) {
@@ -37,7 +37,10 @@
                         }
                     }
                 }, { rootMargin: '0px 0px -6% 0px', threshold: 0.04 });
-                els.forEach((el) => io.observe(el));
+                els.forEach((el) => {
+                    el.dataset.revealBound = '1';
+                    io.observe(el);
+                });
             };
             if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mark);
             else mark();

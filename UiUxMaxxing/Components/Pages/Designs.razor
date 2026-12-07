@@ -65,21 +65,21 @@
         </div>
 
         <div class="filter-row">
-            <button type="button" class="filter-pill @(_filters.Platform == "all" ? "is-active" : string.Empty)" @onclick='() => _filters.Platform = "all"'>All platforms</button>
-            <button type="button" class="filter-pill @(_filters.Platform == "website" ? "is-active" : string.Empty)" @onclick='() => _filters.Platform = "website"'>
+            <button type="button" class="filter-pill @(_filters.Platform == "all" ? "is-active" : string.Empty)" aria-pressed="@(_filters.Platform == "all" ? "true" : "false")" @onclick='() => _filters.Platform = "all"'>All platforms</button>
+            <button type="button" class="filter-pill @(_filters.Platform == "website" ? "is-active" : string.Empty)" aria-pressed="@(_filters.Platform == "website" ? "true" : "false")" @onclick='() => _filters.Platform = "website"'>
                 <Icon Name="monitor" Size="14" />
                 <span>Website</span>
             </button>
-            <button type="button" class="filter-pill @(_filters.Platform == "mobile" ? "is-active" : string.Empty)" @onclick='() => _filters.Platform = "mobile"'>
+            <button type="button" class="filter-pill @(_filters.Platform == "mobile" ? "is-active" : string.Empty)" aria-pressed="@(_filters.Platform == "mobile" ? "true" : "false")" @onclick='() => _filters.Platform = "mobile"'>
                 <Icon Name="smartphone" Size="14" />
                 <span>Mobile</span>
             </button>
 
             <span style="width: 1px; height: 20px; background-color: color-mix(in srgb, var(--ink) 14%, transparent); margin: 0 4px;" aria-hidden="true"></span>
 
-            <button type="button" class="filter-pill @(_filters.Theme == "all" ? "is-active" : string.Empty)" @onclick='() => _filters.Theme = "all"'>All themes</button>
-            <button type="button" class="filter-pill @(_filters.Theme == "light" ? "is-active" : string.Empty)" @onclick='() => _filters.Theme = "light"'>Light</button>
-            <button type="button" class="filter-pill @(_filters.Theme == "dark" ? "is-active" : string.Empty)" @onclick='() => _filters.Theme = "dark"'>Dark</button>
+            <button type="button" class="filter-pill @(_filters.Theme == "all" ? "is-active" : string.Empty)" aria-pressed="@(_filters.Theme == "all" ? "true" : "false")" @onclick='() => _filters.Theme = "all"'>All themes</button>
+            <button type="button" class="filter-pill @(_filters.Theme == "light" ? "is-active" : string.Empty)" aria-pressed="@(_filters.Theme == "light" ? "true" : "false")" @onclick='() => _filters.Theme = "light"'>Light</button>
+            <button type="button" class="filter-pill @(_filters.Theme == "dark" ? "is-active" : string.Empty)" aria-pressed="@(_filters.Theme == "dark" ? "true" : "false")" @onclick='() => _filters.Theme = "dark"'>Dark</button>
 
             @if (_filters.HasActiveFilters)
             {

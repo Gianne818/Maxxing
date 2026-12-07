@@ -132,6 +132,9 @@
                 <Icon Name="code" Size="14" />
                 <span>@(_showCode ? "Hide Code" : "Code & Prompt")</span>
             </button>
+            <a class="cat-btn-sm" href="@($"/editor?animation={Uri.EscapeDataString(Item.DemoKey)}")">
+                Use in Editor
+            </a>
         </div>
         <button type="button" class="cat-btn-sm" @onclick="CopyCssAsync">
             <Icon Name="copy" Size="14" />

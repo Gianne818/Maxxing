@@ -15,7 +15,8 @@ public static class CodeExportService
         string templateKey,
         DesignConfig rawConfig,
         FontRecord? headingFont,
-        FontRecord? bodyFont)
+        FontRecord? bodyFont,
+        IReadOnlyList<AnimationRecord>? animations = null)
     {
         var c = EditorService.CloneConfig(rawConfig);
         var headingCss = !string.IsNullOrWhiteSpace(headingFont?.Family)
@@ -25,10 +26,10 @@ public static class CodeExportService
             ? bodyFont.Family
             : $"'{c.BodyFont.Replace("'", string.Empty)}', sans-serif";
 
-        var htmlCss = EditorService.BuildStandaloneHtml(title, templateKey, c, headingFont, bodyFont);
+        var htmlCss = EditorService.BuildStandaloneHtml(title, templateKey, c, headingFont, bodyFont, animations);
         var reactTsx = BuildDesignReactTsx(title, templateKey, c, headingCss, bodyCss);
         var typeScript = BuildDesignTypeScript(title, templateKey, c, headingCss, bodyCss);
-        var aiPrompt = BuildDesignAiPrompt(title, templateKey, c, headingFont, bodyFont);
+        var aiPrompt = BuildDesignAiPrompt(title, templateKey, c, headingFont, bodyFont, headingCss, bodyCss, htmlCss, animations);
 
         return new CodeExportBundle(htmlCss, reactTsx, typeScript, aiPrompt);
     }
@@ -142,23 +143,30 @@ export function attach{componentName}(element: HTMLElement, options: MotionOptio
 
 // Description: {safeDesc}";
 
-        var aiPrompt = $@"Implement the ""{item.Title}"" UI motion interaction.
+        var aiPrompt = $@"You are a senior design engineer. Replicate the ""{item.Title}"" UI motion interaction as closely as possible.
 
 Motion Spec:
 - Platform: {(item.Platform == "app" ? "Mobile App" : "Web")}
 - Category: {item.Category}
-- Trigger: {item.TriggerType}
+- Trigger: `{item.TriggerType}`
 - Behavior: {item.Description}
+- Mechanics: {DescribeMotionContract(item.DemoKey)}
 
-CSS Reference:
-```css
-{item.CssSnippet}
+Reference HTML + CSS:
+```html
+{htmlCss}
 ```
 
-Implementation Rules:
-- Animate only GPU-composited properties (`transform`, `opacity`) — never layout properties (`width`, `height`, `top`, `left`).
-- Keep feedback responsive (instant press scale `0.97`, critically damped spring or `cubic-bezier(0.22, 1, 0.36, 1)` settle).
-- Support `@media (prefers-reduced-motion: reduce)` by disabling motion and keeping final state legible.";
+Reference TypeScript / Motion Implementation:
+```ts
+{BuildMotionSampleCode(item.DemoKey)}
+```
+
+Design & Engineering Principles (Follow Strictly):
+- Animate only GPU-composited properties (`transform`, `opacity`, `clip-path`) — never layout properties (`width`, `height`, `top`, `left`).
+- Keep interaction latency zero: respond immediately on `pointerdown` / `:active` (`scale(0.97)`) and use interruptible spring physics or `cubic-bezier(0.22, 1, 0.36, 1)`.
+- Use quiet hairline borders (`color-mix(in srgb, currentColor 14%, transparent)`), visible `:focus-visible` outlines, and >= 4.5:1 contrast.
+- Respect `@media (prefers-reduced-motion: reduce)` by disabling motion while keeping all interactive states functional.";
 
         return new CodeExportBundle(htmlCss, reactTsx, typeScript, aiPrompt);
     }
@@ -294,23 +302,30 @@ export function mount{componentName}(root: HTMLElement, options: DynamicMotionOp
 
 // {safeDesc}";
 
-        var aiPrompt = $@"Implement the ""{specimen.Title}"" interactive UI motion component ({specimen.DemoKey}).
+        var aiPrompt = $@"You are a senior design engineer. Replicate the ""{specimen.Title}"" interactive UI motion component (`{specimen.DemoKey}`) near-exact.
 
 Motion Spec:
 - Platform: {(specimen.Platform == "app" ? "Mobile App" : "Web")}
 - Category: {specimen.Category}
-- Trigger: {specimen.TriggerType}
+- Trigger: `{specimen.TriggerType}`
 - Behavior: {specimen.Description}
+- Mechanics: {DescribeMotionContract(specimen.DemoKey)}
 
-CSS Reference:
-```css
-{specimen.CssSnippet}
+Reference HTML + CSS Structure:
+```html
+{htmlCss}
 ```
 
-Interaction & Engineering Rules:
-- Use interruptible spring physics (critically damped by default, subtle overshoot only on momentum release).
-- Animate GPU-composited `transform` and `opacity` only; keep instant `:active` / `pointerdown` feedback (`scale(0.97)`).
-- Respect `@media (prefers-reduced-motion: reduce)` while preserving all functional click/tab/toggle states.";
+Reference TypeScript / Motion Implementation (replicate this exact interaction & physics):
+```ts
+{BuildMotionSampleCode(specimen.DemoKey)}
+```
+
+Design & Motion Craft Principles (Follow Strictly):
+- Interruptible spring physics: critically damped by default, subtle bounce only on pointer release or click settle.
+- GPU-composited transforms only (`transform`, `opacity`, `clip-path`); instant tactile `:active` / `pointerdown` feedback (`scale(0.97)`).
+- Maintain clean visual hierarchy, quiet hairline borders, keyboard accessibility (`role`, `aria-selected`/`aria-expanded`, `:focus-visible`), and >= 4.5:1 contrast.
+- Respect `@media (prefers-reduced-motion: reduce)` while keeping every click/tab/toggle state fully functional.";
 
         return new CodeExportBundle(htmlCss, reactTsx, typeScript, aiPrompt);
     }
@@ -432,6 +447,7 @@ export function {componentName}({{
   return (
     <section
       data-theme=""{c.ThemeMode}""
+      data-motion=""{c.AnimationKey}""
       style={{{{
         ...themeVars,
         maxWidth: {(isMobile ? 390 : 920)},
@@ -508,10 +524,13 @@ export function {componentName}({{
             blocksArray.AppendLine($"      body: \"{EscapeTsString(b.Body)}\",");
             blocksArray.AppendLine($"      primaryCta: \"{EscapeTsString(b.PrimaryCta)}\",");
             blocksArray.AppendLine($"      secondaryCta: \"{EscapeTsString(b.SecondaryCta)}\",");
+            blocksArray.AppendLine($"      animationKey: \"{EscapeTsString(b.AnimationKey)}\",");
+            blocksArray.AppendLine($"      headingAnimationKey: \"{EscapeTsString(b.HeadingAnimationKey)}\",");
+            blocksArray.AppendLine($"      ctaAnimationKey: \"{EscapeTsString(b.CtaAnimationKey)}\",");
             blocksArray.Append("      items: [");
             foreach (var it in b.Items)
             {
-                blocksArray.Append($"{{ title: \"{EscapeTsString(it.Title)}\", value: \"{EscapeTsString(it.Value)}\", subtitle: \"{EscapeTsString(it.Subtitle)}\" }}, ");
+                blocksArray.Append($"{{ title: \"{EscapeTsString(it.Title)}\", value: \"{EscapeTsString(it.Value)}\", subtitle: \"{EscapeTsString(it.Subtitle)}\", animationKey: \"{EscapeTsString(it.AnimationKey)}\" }}, ");
             }
             blocksArray.AppendLine("],");
             blocksArray.AppendLine("    },");
@@ -519,11 +538,13 @@ export function {componentName}({{
         blocksArray.AppendLine("  ];");
 
         return $@"import type {{ CSSProperties }} from ""react"";
+import {{ motion, useReducedMotion }} from ""motion/react"";
 
 export interface PageBlockItem {{
   title: string;
   value?: string;
   subtitle?: string;
+  animationKey?: string;
 }}
 
 export interface PageBlockSpec {{
@@ -535,6 +556,9 @@ export interface PageBlockSpec {{
   body?: string;
   primaryCta?: string;
   secondaryCta?: string;
+  animationKey?: string;
+  headingAnimationKey?: string;
+  ctaAnimationKey?: string;
   items?: PageBlockItem[];
 }}
 
@@ -542,7 +566,16 @@ export interface {componentName}Props {{
   blocks?: PageBlockSpec[];
 }}
 
+function motionPropsFor(key: string | undefined, reduced: boolean | null) {{
+  if (reduced || !key || key === ""none"") return {{}};
+  if (key.includes(""shutter"")) return {{ initial: {{ opacity: 0.35, clipPath: ""inset(0 0 100% 0)"" }}, animate: {{ opacity: 1, clipPath: ""inset(0 0 0% 0)"" }}, transition: {{ duration: 0.52 }} }};
+  if (key.includes(""spring"") || key.includes(""tilt"")) return {{ whileHover: {{ y: -4, scale: 1.02 }}, transition: {{ type: ""spring"" as const, bounce: 0.2, duration: 0.36 }} }};
+  if (key.includes(""magnetic"") || key.includes(""press"")) return {{ whileHover: {{ y: -2, scale: 1.02 }}, whileTap: {{ scale: 0.97 }}, transition: {{ type: ""spring"" as const, bounce: 0.2, duration: 0.3 }} }};
+  return {{ initial: {{ opacity: 0, y: 12 }}, animate: {{ opacity: 1, y: 0 }}, transition: {{ duration: 0.4 }} }};
+}}
+
 export function {componentName}({{ blocks }}: {componentName}Props) {{
+  const reduced = useReducedMotion();
 {blocksArray}
   const activeBlocks = blocks ?? defaultBlocks;
   const themeVars = {{
@@ -560,6 +593,7 @@ export function {componentName}({{ blocks }}: {componentName}Props) {{
   return (
     <main
       data-theme=""{c.ThemeMode}""
+      data-motion=""{c.AnimationKey}""
       style={{{{
         ...themeVars,
         maxWidth: {(isMobile ? 390 : 960)},
@@ -574,9 +608,13 @@ export function {componentName}({{ blocks }}: {componentName}Props) {{
         gap: 24,
       }}}}
     >
-      {{activeBlocks.map((block) => (
-        <section
+      {{activeBlocks.map((block) => {{
+        const sectionAnim = block.animationKey && block.animationKey !== ""none"" ? block.animationKey : ""{c.AnimationKey}"";
+        return (
+        <motion.section
           key={{block.id}}
+          data-motion={{sectionAnim}}
+          {{...motionPropsFor(sectionAnim, reduced)}}
           style={{{{
             padding: block.type === ""cta"" ? 20 : 0,
             borderRadius: ""var(--ui-radius)"",
@@ -590,38 +628,73 @@ export function {componentName}({{ blocks }}: {componentName}Props) {{
               {{block.eyebrow}}
             </div>
           )}}
-          <h2 style={{{{ fontFamily: ""var(--ui-font-display)"", margin: ""4px 0 8px"" }}}}>{{block.heading}}</h2>
+          <motion.h2
+            data-motion={{block.headingAnimationKey}}
+            {{...motionPropsFor(block.headingAnimationKey, reduced)}}
+            style={{{{ fontFamily: ""var(--ui-font-display)"", margin: ""4px 0 8px"" }}}}
+          >
+            {{block.heading}}
+          </motion.h2>
           {{block.body && <p style={{{{ margin: ""0 0 12px"", opacity: 0.85 }}}}>{{block.body}}</p>}}
           {{block.items && block.items.length > 0 && (
             <div style={{{{ display: ""grid"", gridTemplateColumns: ""repeat(auto-fit, minmax(170px, 1fr))"", gap: 12 }}}}>
               {{block.items.map((it, idx) => (
-                <div key={{idx}} style={{{{ background: ""var(--ui-surface)"", color: ""var(--ui-text)"", padding: 14, borderRadius: ""var(--ui-radius)"" }}}}>
+                <motion.div
+                  key={{idx}}
+                  data-motion={{it.animationKey}}
+                  {{...motionPropsFor(it.animationKey, reduced)}}
+                  style={{{{ background: ""var(--ui-surface)"", color: ""var(--ui-text)"", padding: 14, borderRadius: ""var(--ui-radius)"" }}}}
+                >
                   <div style={{{{ fontWeight: 600 }}}}>{{it.title}}</div>
                   {{it.value && <div style={{{{ fontSize: 22, fontWeight: 700, marginTop: 4 }}}}>{{it.value}}</div>}}
                   {{it.subtitle && <div style={{{{ fontSize: 13, color: ""var(--ui-muted)"", marginTop: 4 }}}}>{{it.subtitle}}</div>}}
-                </div>
+                </motion.div>
               ))}}
             </div>
           )}}
-          {{block.primaryCta && (
-            <a
-              href=""#""
-              style={{{{
-                display: ""inline-block"",
-                marginTop: 12,
-                padding: ""10px 18px"",
-                borderRadius: ""var(--ui-radius)"",
-                background: ""var(--ui-accent)"",
-                color: ""{accentInk}"",
-                fontWeight: 700,
-                textDecoration: ""none"",
-              }}}}
-            >
-              {{block.primaryCta}}
-            </a>
+          {{(block.primaryCta || block.secondaryCta) && (
+            <div style={{{{ display: ""flex"", flexWrap: ""wrap"", gap: 10, marginTop: 12, justifyContent: block.variant === ""centered"" ? ""center"" : ""flex-start"" }}}}>
+              {{block.primaryCta && (
+                <motion.a
+                  href=""#""
+                  data-motion={{block.ctaAnimationKey}}
+                  {{...motionPropsFor(block.ctaAnimationKey, reduced)}}
+                  style={{{{
+                    display: ""inline-block"",
+                    padding: ""10px 18px"",
+                    borderRadius: ""var(--ui-radius)"",
+                    background: ""var(--ui-accent)"",
+                    color: ""{accentInk}"",
+                    fontWeight: 700,
+                    textDecoration: ""none"",
+                  }}}}
+                >
+                  {{block.primaryCta}}
+                </motion.a>
+              )}}
+              {{block.secondaryCta && (
+                <motion.a
+                  href=""#""
+                  data-motion={{block.ctaAnimationKey}}
+                  {{...motionPropsFor(block.ctaAnimationKey, reduced)}}
+                  style={{{{
+                    display: ""inline-block"",
+                    padding: ""10px 18px"",
+                    borderRadius: ""var(--ui-radius)"",
+                    background: ""var(--ui-surface)"",
+                    color: ""var(--ui-text)"",
+                    fontWeight: 600,
+                    textDecoration: ""none"",
+                  }}}}
+                >
+                  {{block.secondaryCta}}
+                </motion.a>
+              )}}
+            </div>
           )}}
-        </section>
-      ))}}
+        </motion.section>
+        );
+      }})}}
     </main>
   );
 }}";
@@ -642,19 +715,22 @@ export function {componentName}({{ blocks }}: {componentName}Props) {{
             blocksTs.AppendLine("[");
             foreach (var b in c.Blocks)
             {
-                blocksTs.Append($"    {{ id: \"{EscapeTsString(b.Id)}\", type: \"{EscapeTsString(b.Type)}\", variant: \"{EscapeTsString(b.Variant)}\", eyebrow: \"{EscapeTsString(b.Eyebrow)}\", heading: \"{EscapeTsString(b.Heading)}\", body: \"{EscapeTsString(b.Body)}\", primaryCta: \"{EscapeTsString(b.PrimaryCta)}\", items: [");
+                blocksTs.Append($"    {{ id: \"{EscapeTsString(b.Id)}\", type: \"{EscapeTsString(b.Type)}\", variant: \"{EscapeTsString(b.Variant)}\", eyebrow: \"{EscapeTsString(b.Eyebrow)}\", heading: \"{EscapeTsString(b.Heading)}\", body: \"{EscapeTsString(b.Body)}\", primaryCta: \"{EscapeTsString(b.PrimaryCta)}\", secondaryCta: \"{EscapeTsString(b.SecondaryCta)}\", animationKey: \"{EscapeTsString(b.AnimationKey)}\", headingAnimationKey: \"{EscapeTsString(b.HeadingAnimationKey)}\", ctaAnimationKey: \"{EscapeTsString(b.CtaAnimationKey)}\", items: [");
                 foreach (var it in b.Items)
                 {
-                    blocksTs.Append($"{{ title: \"{EscapeTsString(it.Title)}\", value: \"{EscapeTsString(it.Value)}\", subtitle: \"{EscapeTsString(it.Subtitle)}\" }}, ");
+                    blocksTs.Append($"{{ title: \"{EscapeTsString(it.Title)}\", value: \"{EscapeTsString(it.Value)}\", subtitle: \"{EscapeTsString(it.Subtitle)}\", animationKey: \"{EscapeTsString(it.AnimationKey)}\" }}, ");
                 }
                 blocksTs.AppendLine("] },");
             }
             blocksTs.Append("  ]");
 
-            return $@"export interface EditorBlockItemSpec {{
+            return $@"import {{ animate }} from ""motion"";
+
+export interface EditorBlockItemSpec {{
   title: string;
   value?: string;
   subtitle?: string;
+  animationKey?: string;
 }}
 
 export interface EditorBlockSpec {{
@@ -665,6 +741,10 @@ export interface EditorBlockSpec {{
   heading: string;
   body: string;
   primaryCta: string;
+  secondaryCta: string;
+  animationKey: string;
+  headingAnimationKey: string;
+  ctaAnimationKey: string;
   items: EditorBlockItemSpec[];
 }}
 
@@ -678,6 +758,7 @@ export interface ComposedPageConfig {{
   radiusPx: number;
   headingFontCss: string;
   bodyFontCss: string;
+  animationKey: string;
   blocks: EditorBlockSpec[];
 }}
 
@@ -691,8 +772,25 @@ export const defaultPageConfig: ComposedPageConfig = {{
   radiusPx: {c.RadiusPx.ToString(CultureInfo.InvariantCulture)},
   headingFontCss: ""{EscapeTsString(headingCss)}"",
   bodyFontCss: ""{EscapeTsString(bodyCss)}"",
+  animationKey: ""{c.AnimationKey}"",
   blocks: {blocksTs},
 }};
+
+export function attachLibraryMotion(root: HTMLElement): void {{
+  if (window.matchMedia(""(prefers-reduced-motion: reduce)"").matches) return;
+  root.querySelectorAll<HTMLElement>(""[data-motion]"").forEach((el, idx) => {{
+    const key = el.dataset.motion || ""none"";
+    if (key === ""none"") return;
+    if (key.includes(""shutter"")) {{
+      animate(el, {{ clipPath: [""inset(0 0 100% 0)"", ""inset(0 0 0% 0)""], opacity: [0.35, 1] }}, {{ duration: 0.52, delay: idx * 0.04 }});
+    }} else if (key.includes(""spring"") || key.includes(""magnetic"") || key.includes(""tilt"")) {{
+      el.addEventListener(""pointerenter"", () => animate(el, {{ y: -3, scale: 1.02 }}, {{ type: ""spring"", bounce: 0.2, duration: 0.3 }}));
+      el.addEventListener(""pointerleave"", () => animate(el, {{ y: 0, scale: 1 }}, {{ type: ""spring"", bounce: 0.12, duration: 0.28 }}));
+    }} else {{
+      animate(el, {{ y: [12, 0], opacity: [0.25, 1] }}, {{ duration: 0.42, delay: idx * 0.04 }});
+    }}
+  }});
+}}
 
 export function mountComposedPage(container: HTMLElement, cfg: ComposedPageConfig = defaultPageConfig): HTMLElement {{
   const main = document.createElement(""main"");
@@ -708,8 +806,23 @@ export function mountComposedPage(container: HTMLElement, cfg: ComposedPageConfi
 
   for (const block of cfg.blocks) {{
     const section = document.createElement(""section"");
+    const motionKey = block.animationKey && block.animationKey !== ""none"" ? block.animationKey : cfg.animationKey;
+    if (motionKey && motionKey !== ""none"") section.dataset.motion = motionKey;
+    if (block.variant === ""centered"") section.style.textAlign = ""center"";
+
+    if (block.eyebrow) {{
+      const eb = document.createElement(""p"");
+      eb.textContent = block.eyebrow;
+      eb.style.fontSize = ""12px"";
+      eb.style.fontWeight = ""700"";
+      eb.style.textTransform = ""uppercase"";
+      eb.style.margin = ""0 0 6px"";
+      section.appendChild(eb);
+    }}
+
     const h = document.createElement(""h2"");
     h.textContent = block.heading;
+    if (block.headingAnimationKey && block.headingAnimationKey !== ""none"") h.dataset.motion = block.headingAnimationKey;
     h.style.fontFamily = cfg.headingFontCss;
     h.style.margin = ""0 0 8px"";
     section.appendChild(h);
@@ -728,6 +841,7 @@ export function mountComposedPage(container: HTMLElement, cfg: ComposedPageConfi
       grid.style.gap = ""12px"";
       for (const item of block.items) {{
         const card = document.createElement(""div"");
+        if (item.animationKey && item.animationKey !== ""none"") card.dataset.motion = item.animationKey;
         card.style.background = cfg.surfaceHex;
         card.style.padding = ""14px"";
         card.style.borderRadius = `${{cfg.radiusPx}}px`;
@@ -739,14 +853,55 @@ export function mountComposedPage(container: HTMLElement, cfg: ComposedPageConfi
           v.textContent = item.value;
           card.appendChild(v);
         }}
+        if (item.subtitle) {{
+          const s = document.createElement(""p"");
+          s.textContent = item.subtitle;
+          s.style.color = cfg.mutedHex;
+          s.style.margin = ""4px 0 0"";
+          card.appendChild(s);
+        }}
         grid.appendChild(card);
       }}
       section.appendChild(grid);
+    }}
+
+    if (block.primaryCta || block.secondaryCta) {{
+      const actions = document.createElement(""div"");
+      actions.style.display = ""flex"";
+      actions.style.flexWrap = ""wrap"";
+      actions.style.gap = ""10px"";
+      actions.style.marginTop = ""12px"";
+      if (block.primaryCta) {{
+        const a1 = document.createElement(""a"");
+        a1.href = ""#"";
+        a1.textContent = block.primaryCta;
+        if (block.ctaAnimationKey && block.ctaAnimationKey !== ""none"") a1.dataset.motion = block.ctaAnimationKey;
+        a1.style.background = cfg.primaryHex;
+        a1.style.color = cfg.bgHex;
+        a1.style.padding = ""10px 18px"";
+        a1.style.borderRadius = `${{cfg.radiusPx}}px`;
+        a1.style.textDecoration = ""none"";
+        actions.appendChild(a1);
+      }}
+      if (block.secondaryCta) {{
+        const a2 = document.createElement(""a"");
+        a2.href = ""#"";
+        a2.textContent = block.secondaryCta;
+        if (block.ctaAnimationKey && block.ctaAnimationKey !== ""none"") a2.dataset.motion = block.ctaAnimationKey;
+        a2.style.background = cfg.surfaceHex;
+        a2.style.color = cfg.textHex;
+        a2.style.padding = ""10px 18px"";
+        a2.style.borderRadius = `${{cfg.radiusPx}}px`;
+        a2.style.textDecoration = ""none"";
+        actions.appendChild(a2);
+      }}
+      section.appendChild(actions);
     }}
     main.appendChild(section);
   }}
 
   container.replaceChildren(main);
+  attachLibraryMotion(main);
   return main;
 }}
 
@@ -770,6 +925,7 @@ export function mountComposedPage(container: HTMLElement, cfg: ComposedPageConfi
   mutedHex: string;
   radiusPx: number;
   themeMode: ""light"" | ""dark"";
+  animationKey: string;
 }}
 
 export const defaultConfig: DesignThemeConfig = {{
@@ -789,6 +945,7 @@ export const defaultConfig: DesignThemeConfig = {{
   mutedHex: ""{c.MutedHex}"",
   radiusPx: {c.RadiusPx.ToString(CultureInfo.InvariantCulture)},
   themeMode: ""{(c.ThemeMode == "dark" ? "dark" : "light")}"",
+  animationKey: ""{c.AnimationKey}"",
 }};
 
 export function applyDesignTokens(root: HTMLElement, cfg: DesignThemeConfig): void {{
@@ -884,59 +1041,365 @@ export function mountDesign(container: HTMLElement, overrides: Partial<DesignThe
         string templateKey,
         DesignConfig c,
         FontRecord? headingFont,
-        FontRecord? bodyFont)
+        FontRecord? bodyFont,
+        string headingCss,
+        string bodyCss,
+        string referenceHtmlCss,
+        IReadOnlyList<AnimationRecord>? animations)
     {
         var ratio = ColorContrastHelper.CalculateRatio(c.TextHex, c.BgHex);
         var wcag = ColorContrastHelper.GetWcagBadge(ratio);
         var isMobile = templateKey.StartsWith("mobile-", StringComparison.OrdinalIgnoreCase);
+        var tokensCss = CatalogService.BuildDesignCssTokens(c, headingCss, bodyCss);
 
         var sb = new StringBuilder();
-        sb.AppendLine($"Build a responsive {(isMobile ? "mobile (390px)" : "web")} UI component/page inspired by \"{title}\" (template: `{templateKey}`).");
+        sb.AppendLine($"You are a senior frontend & design engineer. Build a production-ready, responsive {(isMobile ? "mobile (390px)" : "web (max-width 960px)")} interface that replicates \"{title}\" near-exact (template: `{templateKey}`).");
         sb.AppendLine();
-        sb.AppendLine("Design Tokens:");
-        sb.AppendLine($"- Theme mode: {c.ThemeMode}");
-        sb.AppendLine($"- Background (`--ui-bg`): {c.BgHex}");
-        sb.AppendLine($"- Surface (`--ui-surface`): {c.SurfaceHex}");
-        sb.AppendLine($"- Primary (`--ui-primary`): {c.PrimaryHex}");
-        sb.AppendLine($"- Accent (`--ui-accent`): {c.AccentHex}");
-        sb.AppendLine($"- Text (`--ui-text`): {c.TextHex} (Contrast {ColorContrastHelper.FormatRatio(ratio)} · {wcag})");
-        sb.AppendLine($"- Muted (`--ui-muted`): {c.MutedHex}");
-        sb.AppendLine($"- Corner radius (`--ui-radius`): {c.RadiusPx}px");
-        sb.AppendLine();
-        sb.AppendLine("Typography:");
-        sb.AppendLine($"- Display / Heading font: {c.HeadingFont}" + (string.IsNullOrWhiteSpace(headingFont?.GoogleFontsUrl) ? string.Empty : $" ({headingFont.GoogleFontsUrl})"));
-        sb.AppendLine($"- Body font: {c.BodyFont}" + (string.IsNullOrWhiteSpace(bodyFont?.GoogleFontsUrl) ? string.Empty : $" ({bodyFont.GoogleFontsUrl})"));
-        sb.AppendLine();
-        sb.AppendLine("Copy & Content:");
-        sb.AppendLine($"- Brand: {c.BrandName}");
-        sb.AppendLine($"- Headline: {c.Headline}");
-        if (!string.IsNullOrWhiteSpace(c.Subheadline))
+        sb.AppendLine("## 1. Exact Design Tokens (Use Verbatim)");
+        sb.AppendLine("```css");
+        sb.AppendLine(tokensCss);
+        sb.AppendLine("```");
+        sb.AppendLine($"- Theme mode: `{c.ThemeMode}` | Text/Bg Contrast: `{ColorContrastHelper.FormatRatio(ratio)} ({wcag})`");
+        sb.AppendLine($"- Heading font: `{c.HeadingFont}`" + (string.IsNullOrWhiteSpace(headingFont?.GoogleFontsUrl) ? string.Empty : $" — load `{headingFont.GoogleFontsUrl}`"));
+        sb.AppendLine($"- Body font: `{c.BodyFont}`" + (string.IsNullOrWhiteSpace(bodyFont?.GoogleFontsUrl) ? string.Empty : $" — load `{bodyFont.GoogleFontsUrl}`"));
+
+        var motionAssignments = new List<(string Target, string Key)>();
+        if (c.AnimationKey != "none") motionAssignments.Add(("Page", c.AnimationKey));
+        if (c.Blocks.Count == 0)
         {
-            sb.AppendLine($"- Subheadline: {c.Subheadline}");
+            if (c.HeadingAnimationKey != "none") motionAssignments.Add(("Heading", c.HeadingAnimationKey));
+            if (c.CtaAnimationKey != "none") motionAssignments.Add(("CTA Buttons", c.CtaAnimationKey));
         }
-        sb.AppendLine($"- Primary CTA: {c.PrimaryCta}");
-        if (!string.IsNullOrWhiteSpace(c.SecondaryCta))
-        {
-            sb.AppendLine($"- Secondary CTA: {c.SecondaryCta}");
-        }
+
+        sb.AppendLine();
         if (c.Blocks.Count > 0)
         {
-            sb.AppendLine();
-            sb.AppendLine($"Composed Sections ({c.Blocks.Count} blocks in order):");
+            sb.AppendLine($"## 2. Exact Page Layout Blueprint ({c.Blocks.Count} Composed Sections in Order)");
             for (var i = 0; i < c.Blocks.Count; i++)
             {
                 var b = c.Blocks[i];
-                sb.AppendLine($"{i + 1}. [{b.Type} / {b.Variant}] {b.Heading}" + (b.Items.Count > 0 ? $" ({b.Items.Count} items)" : string.Empty));
+                var sectionLabel = $"Section {i + 1} ({b.Type})";
+                if (b.AnimationKey != "none") motionAssignments.Add((sectionLabel, b.AnimationKey));
+                if (b.HeadingAnimationKey != "none") motionAssignments.Add(($"{sectionLabel} Heading", b.HeadingAnimationKey));
+                if (b.CtaAnimationKey != "none") motionAssignments.Add(($"{sectionLabel} CTA", b.CtaAnimationKey));
+
+                var motionNote = b.AnimationKey != "none" ? $" · motion: {EditorMotionPresets.GetLabel(b.AnimationKey, animations)}" : string.Empty;
+                sb.AppendLine($"{i + 1}. [{b.Type} / variant: {b.Variant}{motionNote}] Heading: \"{b.Heading}\"");
+                if (!string.IsNullOrWhiteSpace(b.Eyebrow))
+                {
+                    sb.AppendLine($"   - Eyebrow: \"{b.Eyebrow}\"");
+                }
+                if (!string.IsNullOrWhiteSpace(b.Body))
+                {
+                    sb.AppendLine($"   - Body: \"{b.Body}\"");
+                }
+                if (!string.IsNullOrWhiteSpace(b.PrimaryCta))
+                {
+                    sb.AppendLine($"   - Primary CTA: \"{b.PrimaryCta}\"");
+                }
+                if (!string.IsNullOrWhiteSpace(b.SecondaryCta))
+                {
+                    sb.AppendLine($"   - Secondary CTA: \"{b.SecondaryCta}\"");
+                }
+                if (b.Items.Count > 0)
+                {
+                    sb.AppendLine($"   - Items ({b.Items.Count}):");
+                    for (var j = 0; j < b.Items.Count; j++)
+                    {
+                        var it = b.Items[j];
+                        if (it.AnimationKey != "none")
+                        {
+                            motionAssignments.Add(($"{sectionLabel} Item {j + 1} ({it.Title})", it.AnimationKey));
+                        }
+                        var parts = new List<string>();
+                        if (!string.IsNullOrWhiteSpace(it.Title)) parts.Add(it.Title);
+                        if (!string.IsNullOrWhiteSpace(it.Value)) parts.Add(it.Value);
+                        if (!string.IsNullOrWhiteSpace(it.Subtitle)) parts.Add(it.Subtitle);
+                        if (it.AnimationKey != "none") parts.Add($"[motion: {EditorMotionPresets.GetLabel(it.AnimationKey, animations)}]");
+                        if (parts.Count > 0)
+                        {
+                            sb.AppendLine($"     * {string.Join(" — ", parts)}");
+                        }
+                    }
+                }
+            }
+        }
+        else
+        {
+            sb.AppendLine($"## 2. Exact Template Blueprint (`{templateKey}`)");
+            sb.AppendLine($"- Structure: {DescribeTemplateBlueprint(templateKey)}");
+            sb.AppendLine($"- Brand: \"{c.BrandName}\"");
+            sb.AppendLine($"- Headline: \"{c.Headline}\"");
+            if (!string.IsNullOrWhiteSpace(c.Subheadline))
+            {
+                sb.AppendLine($"- Subheadline: \"{c.Subheadline}\"");
+            }
+            sb.AppendLine($"- Primary CTA: \"{c.PrimaryCta}\"");
+            if (!string.IsNullOrWhiteSpace(c.SecondaryCta))
+            {
+                sb.AppendLine($"- Secondary CTA: \"{c.SecondaryCta}\"");
+            }
+        }
+
+        if (motionAssignments.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("## 3. MANDATORY ANIMATIONS (MUST IMPLEMENT EVERY TARGET — DO NOT OMIT OR SUBSTITUTE)");
+            var emittedKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var (target, key) in motionAssignments)
+            {
+                var opt = EditorMotionPresets.FindOption(key, animations);
+                var label = opt?.Title ?? key;
+                var group = opt?.Group ?? "Library Motion";
+                var trigger = opt?.TriggerType ?? "hover";
+                sb.AppendLine($"- Target `{target}` -> **{label}** (`{key}`, {group}, trigger: `{trigger}`)");
+                sb.AppendLine($"  Mechanics: {DescribeMotionContract(key)}");
+            }
+
+            foreach (var (_, key) in motionAssignments)
+            {
+                if (!emittedKeys.Add(key))
+                {
+                    continue;
+                }
+
+                var opt = EditorMotionPresets.FindOption(key, animations);
+                if (opt is not null && !string.IsNullOrWhiteSpace(opt.CssSnippet))
+                {
+                    sb.AppendLine();
+                    sb.AppendLine($"Reference CSS for `{opt.Title}` (`{opt.Key}`):");
+                    sb.AppendLine("```css");
+                    sb.AppendLine(opt.CssSnippet.Trim());
+                    sb.AppendLine("```");
+                }
+
+                sb.AppendLine();
+                sb.AppendLine($"Sample TypeScript / Motion Code for `{opt?.Title ?? key}` (`{key}`):");
+                sb.AppendLine("```ts");
+                sb.AppendLine(BuildMotionSampleCode(key));
+                sb.AppendLine("```");
             }
         }
 
         sb.AppendLine();
-        sb.AppendLine("Engineering Requirements:");
-        sb.AppendLine("- Expose all palette, typography, and radius values as CSS custom properties.");
-        sb.AppendLine("- Use semantic HTML landmarks, visible `:focus-visible` states, and `font-variant-numeric: tabular-nums` on metrics.");
-        sb.AppendLine("- Respect `@media (prefers-reduced-motion: reduce)` and keep contrast >= 4.5:1.");
+        sb.AppendLine("## Reference HTML + CSS Baseline (Match Structure & Tokens Closely)");
+        sb.AppendLine("```html");
+        sb.AppendLine(referenceHtmlCss.Trim());
+        sb.AppendLine("```");
+
+        sb.AppendLine();
+        sb.AppendLine("## Design & Engineering Principles (Non-Negotiable)");
+        sb.AppendLine("- Preserve exact token colors, typography scale (`text-wrap: balance` on headings, `-0.03em` display tracking), corner radius, and quiet hairline borders (`1px solid color-mix(in srgb, var(--ui-text) 14%, transparent)`).");
+        sb.AppendLine("- Avoid generic AI slop: no unrequested neon gradients, no drop-shadow glow blobs, no placeholder lorem ipsum.");
+        sb.AppendLine("- Use semantic HTML landmarks, visible `:focus-visible` outlines, 44x44px touch targets on mobile, and `font-variant-numeric: tabular-nums` on numeric metrics.");
+        sb.AppendLine("- Give buttons immediate `:active { transform: scale(0.97); transition: transform 100ms ease-out; }` tactile press feedback.");
+        if (motionAssignments.Count > 0)
+        {
+            sb.AppendLine("- MUST wire up working CSS `@keyframes`/transitions and JS/Motion handlers (`pointermove`, `pointerenter`, `click`, or `IntersectionObserver`) matching the sample code above for every target in `MANDATORY ANIMATIONS`.");
+        }
+        sb.AppendLine("- Respect `@media (prefers-reduced-motion: reduce)` and keep text contrast >= 4.5:1.");
         return sb.ToString().TrimEnd();
     }
+
+    private static string DescribeTemplateBlueprint(string templateKey) => templateKey switch
+    {
+        "analytics-ledger" => "Top brand bar + display headline + 3-column KPI metric cards (`tabular-nums`) + weekly bar chart card.",
+        "tiered-pricing" => "Top brand bar + headline + 3-column pricing grid with center featured tier inverted (`--ui-primary` bg, `--ui-bg` ink, `--ui-accent` CTA).",
+        "mobile-wallet" => "Compact 390px mobile frame + high-contrast balance card (`--ui-primary` bg) + accent action button.",
+        "kanban-sprint" => "Top bar + 3-column sprint board (`To do`, `In progress`, `Done`) using `--ui-surface` cards.",
+        "bento-feature-grid" => "Asymmetric 3-column bento feature grid highlighting primary system plate + secondary stat cards.",
+        "split-auth" => "2-column split layout: left clean form stack (inputs + primary CTA), right full-bleed architectural visual.",
+        "creative-portfolio" => "Editorial header + numbered monochrome project index rows separated by subtle hairline dividers.",
+        "brutalist-event" => "High-contrast framed ticket card with `2px solid var(--ui-primary)` border and `4px 4px 0` hard offset shadow.",
+        "terminal-cli" => "Monospace terminal card (`ui-monospace`) showing command snippet + crisp status output.",
+        _ => "Top bar with accent dot + display headline + muted subheadline (`max-width: 54ch`) + primary and secondary CTA button pair."
+    };
+
+    private static string BuildMotionSampleCode(string key) => key.ToLowerInvariant() switch
+    {
+        "magnetic-pill" or "magnetic-cta" or "magnetic-nudge" =>
+@"import { animate } from ""motion"";
+
+export function attachMagnetic(el: HTMLElement) {
+  if (window.matchMedia(""(prefers-reduced-motion: reduce)"").matches) return;
+  el.addEventListener(""pointermove"", (e) => {
+    const r = el.getBoundingClientRect();
+    const dx = Math.max(-14, Math.min(14, (e.clientX - (r.left + r.width / 2)) * 0.28));
+    const dy = Math.max(-10, Math.min(10, (e.clientY - (r.top + r.height / 2)) * 0.28));
+    animate(el, { x: dx, y: dy }, { type: ""spring"", bounce: 0, duration: 0.18 });
+  });
+  el.addEventListener(""pointerleave"", () => {
+    animate(el, { x: 0, y: 0, scale: 1 }, { type: ""spring"", bounce: 0.25, duration: 0.42 });
+  });
+  el.addEventListener(""pointerdown"", () => animate(el, { scale: 0.96 }, { duration: 0.1 }));
+  el.addEventListener(""pointerup"", () => animate(el, { scale: 1 }, { type: ""spring"", bounce: 0.2, duration: 0.28 }));
+}",
+        "tilt-card-3d" or "tilt-hover" =>
+@"import { animate } from ""motion"";
+
+export function attachTiltCard(card: HTMLElement) {
+  if (window.matchMedia(""(prefers-reduced-motion: reduce)"").matches) return;
+  card.style.transformStyle = ""preserve-3d"";
+  card.addEventListener(""pointermove"", (e) => {
+    const r = card.getBoundingClientRect();
+    const nx = ((e.clientX - r.left) / r.width) * 2 - 1;
+    const ny = ((e.clientY - r.top) / r.height) * 2 - 1;
+    animate(card, { rotateX: -ny * 9, rotateY: nx * 10 }, { type: ""spring"", bounce: 0, duration: 0.2 });
+  });
+  card.addEventListener(""pointerleave"", () => {
+    animate(card, { rotateX: 0, rotateY: 0 }, { type: ""spring"", bounce: 0.15, duration: 0.42 });
+  });
+}",
+        "shutter-reveal" or "shutter-clip" =>
+@"import { animate, inView } from ""motion"";
+
+export function attachShutterReveal(el: HTMLElement) {
+  if (window.matchMedia(""(prefers-reduced-motion: reduce)"").matches) return;
+  inView(el, () => {
+    animate(el, { clipPath: [""inset(0 0 100% 0)"", ""inset(0 0 0% 0)""], opacity: [0.35, 1] }, {
+      duration: 0.52,
+      ease: [0.76, 0, 0.24, 1],
+    });
+  });
+}",
+        "kinetic-word-reveal" =>
+@"import { animate, stagger } from ""motion"";
+
+export function runKineticWordReveal(words: HTMLElement[]) {
+  if (window.matchMedia(""(prefers-reduced-motion: reduce)"").matches) return;
+  animate(words, { y: [22, 0], opacity: [0, 1] }, {
+    delay: stagger(0.055),
+    duration: 0.42,
+    ease: [0.22, 1, 0.36, 1],
+  });
+}",
+        "stagger-cascade" =>
+@"import { animate, inView, stagger } from ""motion"";
+
+export function attachStaggerCascade(container: HTMLElement, itemSelector = "".card"") {
+  if (window.matchMedia(""(prefers-reduced-motion: reduce)"").matches) return;
+  inView(container, () => {
+    const items = [...container.querySelectorAll<HTMLElement>(itemSelector)];
+    animate(items, { y: [12, 0], opacity: [0, 1] }, {
+      delay: stagger(0.05),
+      duration: 0.4,
+      ease: [0.22, 1, 0.36, 1],
+    });
+  });
+}",
+        "morphing-tabs" or "tab-slide" or "pill-tab-glide" =>
+@"import { animate } from ""motion"";
+
+export function moveActivePill(pill: HTMLElement, activeTab: HTMLElement) {
+  const x = activeTab.offsetLeft - 4;
+  const width = activeTab.offsetWidth;
+  if (window.matchMedia(""(prefers-reduced-motion: reduce)"").matches) {
+    pill.style.width = `${width}px`;
+    pill.style.transform = `translateX(${x}px)`;
+    return;
+  }
+  animate(pill, { x, width }, { type: ""spring"", bounce: 0.16, duration: 0.34 });
+}",
+        "magnification-dock" =>
+@"import { animate } from ""motion"";
+
+export function attachMagnificationDock(dock: HTMLElement, items: HTMLElement[]) {
+  if (window.matchMedia(""(prefers-reduced-motion: reduce)"").matches) return;
+  items.forEach((item, idx) => {
+    item.addEventListener(""pointerenter"", () => {
+      items.forEach((other, i) => {
+        const d = Math.abs(i - idx);
+        animate(other, { scale: d === 0 ? 1.36 : d === 1 ? 1.16 : 1, y: d === 0 ? -7 : d === 1 ? -2 : 0 }, { type: ""spring"", bounce: 0.18, duration: 0.28 });
+      });
+    });
+  });
+  dock.addEventListener(""pointerleave"", () => {
+    items.forEach((item) => animate(item, { scale: 1, y: 0 }, { type: ""spring"", bounce: 0.15, duration: 0.34 }));
+  });
+}",
+        "expanding-stack" =>
+@"import { animate } from ""motion"";
+
+export function toggleCardStack(cards: HTMLElement[], expanded: boolean) {
+  cards.forEach((card, idx) => {
+    const y = expanded ? idx * 46 : idx * 8;
+    const scale = expanded ? 1 : 1 - idx * 0.045;
+    const opacity = expanded ? 1 : 1 - idx * 0.14;
+    if (window.matchMedia(""(prefers-reduced-motion: reduce)"").matches) {
+      card.style.transform = `translateY(${y}px) scale(${scale})`;
+      card.style.opacity = String(opacity);
+      return;
+    }
+    animate(card, { y, scale, opacity }, { type: ""spring"", bounce: 0.14, duration: 0.38, delay: idx * 0.03 });
+  });
+}",
+        "rolling-counter" =>
+@"import { animate } from ""motion"";
+
+export function animateCounterUpdate(el: HTMLElement, nextFormatted: string) {
+  el.textContent = nextFormatted;
+  if (window.matchMedia(""(prefers-reduced-motion: reduce)"").matches) return;
+  animate(el, { y: [10, 0], opacity: [0.35, 1] }, { type: ""spring"", bounce: 0.12, duration: 0.32 });
+}",
+        "morphing-command-pill" =>
+@"import { animate } from ""motion"";
+
+export function toggleCommandPill(actions: HTMLElement[], open: boolean) {
+  actions.forEach((el, idx) => {
+    el.hidden = !open;
+    if (open && !window.matchMedia(""(prefers-reduced-motion: reduce)"").matches) {
+      animate(el, { opacity: [0, 1], x: [-8, 0] }, { type: ""spring"", bounce: 0.14, duration: 0.28, delay: idx * 0.04 });
+    }
+  });
+}",
+        "press-detent" =>
+@"import { animate } from ""motion"";
+
+export function attachPressDetent(el: HTMLElement) {
+  if (window.matchMedia(""(prefers-reduced-motion: reduce)"").matches) return;
+  el.addEventListener(""pointerdown"", () => animate(el, { scale: 0.97 }, { duration: 0.1, ease: ""easeOut"" }));
+  el.addEventListener(""pointerup"", () => animate(el, { scale: 1 }, { type: ""spring"", bounce: 0.2, duration: 0.26 }));
+}",
+        _ =>
+@"import { animate } from ""motion"";
+
+export function attachSpringHover(el: HTMLElement) {
+  if (window.matchMedia(""(prefers-reduced-motion: reduce)"").matches) return;
+  el.addEventListener(""pointerenter"", () => animate(el, { y: -4, scale: 1.02 }, { type: ""spring"", bounce: 0.2, duration: 0.3 }));
+  el.addEventListener(""pointerleave"", () => animate(el, { y: 0, scale: 1 }, { type: ""spring"", bounce: 0.12, duration: 0.28 }));
+}"
+    };
+
+    private static string DescribeMotionContract(string key) => key.ToLowerInvariant() switch
+    {
+        "magnetic-pill" or "magnetic-cta" or "magnetic-nudge" =>
+            "On `pointermove`, translate toward cursor by `(dx * 0.28, dy * 0.28)` clamped to ±14px; on `pointerleave`, spring back to `(0, 0)` (bounce 0.25, 420ms); on `pointerdown`, scale to `0.96`.",
+        "tilt-card-3d" or "tilt-hover" =>
+            "Wrap in `perspective: 680px`; on `pointermove`, compute normalized cursor offsets (-1..1) and animate `rotateX(-ny * 9deg) rotateY(nx * 10deg)` with subtle specular highlight; on `pointerleave`, spring back to `0deg`.",
+        "shutter-reveal" or "shutter-clip" =>
+            "Animate `clip-path` from `inset(0 0 100% 0)` to `inset(0 0 0% 0)` and `opacity` from `0.35` to `1` over `520ms cubic-bezier(0.76, 0, 0.24, 1)` on mount/in-view.",
+        "kinetic-word-reveal" =>
+            "Wrap each word in an `overflow: hidden` inline-block mask and stagger-animate words from `translateY(22px); opacity: 0` to `translateY(0); opacity: 1` with `55ms` stagger and `420ms cubic-bezier(0.22, 1, 0.36, 1)`.",
+        "stagger-cascade" =>
+            "Stagger child items on mount/in-view by `50ms` each from `translateY(12px); opacity: 0` to `translateY(0); opacity: 1` over `400ms cubic-bezier(0.22, 1, 0.36, 1)`.",
+        "spring-lift" or "spring-card" or "spring-card-lift" =>
+            "On hover (`pointerenter`), elevate `translateY(-4px) scale(1.02)` with spring settle (`240ms cubic-bezier(0.22, 1, 0.36, 1)`); return smoothly to `0` on leave.",
+        "press-detent" =>
+            "On `:active` / `pointerdown`, immediately scale to `0.97` (`100ms ease-out`) and spring back to `1` on release.",
+        "morphing-tabs" or "tab-slide" or "pill-tab-glide" =>
+            "Render a shared active pill indicator behind tabs and spring-animate its `translateX` and `width` (`bounce: 0.16, 340ms`) to the clicked tab.",
+        "magnification-dock" =>
+            "On item hover/focus, spring-scale hovered item to `1.36` (`translateY(-7px)`), adjacent neighbors to `1.16` (`translateY(-2px)`), and reset all to `1` on dock leave.",
+        "expanding-stack" =>
+            "Toggle stacked cards on click between collapsed deck (`y: idx * 8px, scale: 1 - idx * 0.045`) and fanned list (`y: idx * 46px, scale: 1`) with `30ms` stagger spring.",
+        "rolling-counter" =>
+            "Use `font-variant-numeric: tabular-nums` and animate value changes with `translateY(10px -> 0)` + `opacity(0.35 -> 1)` spring settle (`320ms`).",
+        "morphing-command-pill" =>
+            "Toggle expanded action buttons on click with `40ms` staggered `translateX(-8px -> 0)` and `opacity(0 -> 1)` spring entrance.",
+        _ =>
+            "Animate GPU-composited `transform` and `opacity` using `cubic-bezier(0.22, 1, 0.36, 1)` (or spring physics) on the specified trigger and settle cleanly."
+    };
 
     private static string GetAccentInk(string accentHex) =>
         ColorContrastHelper.CalculateRatio("#181715", accentHex)

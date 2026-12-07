@@ -249,10 +249,183 @@ public sealed class EditorExportTests
         Assert.Contains("Modular blocks", bundle.HtmlCss);
         Assert.Contains("PageBlockSpec", bundle.ReactTsx);
         Assert.Contains("mountComposedPage", bundle.TypeScript);
-        Assert.Contains("Composed Sections (2 blocks in order):", bundle.AiPrompt);
+        Assert.Contains("2 Composed Sections in Order", bundle.AiPrompt);
 
         Assert.DoesNotContain("<script>alert", bundle.HtmlCss, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("<script>alert", bundle.ReactTsx, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("<script>alert", bundle.TypeScript, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ComposedBlocks_EditsReflectDynamicallyAcrossAllFourExportTabs()
+    {
+        var config = new DesignConfig
+        {
+            Blocks = EditorBlockFactory.CreatePreset("saas-launch", new DesignConfig())
+        };
+
+        config.Blocks[1].Heading = "Custom Dynamic Headline";
+        config.Blocks[1].Body = "Edited Hero Body Copy";
+        config.Blocks[1].PrimaryCta = "Try Live Now";
+        config.Blocks[1].SecondaryCta = "Read Spec";
+        config.Blocks[2].Items[0].Title = "Custom KPI";
+        config.Blocks[2].Items[0].Value = "99.95%";
+        config.Blocks[2].Items[0].Subtitle = "Measured live";
+
+        var bundle = CodeExportService.BuildForDesign("Dynamic Test", "saas-editorial", config, null, null);
+
+        foreach (var output in new[] { bundle.HtmlCss, bundle.ReactTsx, bundle.TypeScript, bundle.AiPrompt })
+        {
+            Assert.Contains("Custom Dynamic Headline", output);
+            Assert.Contains("Edited Hero Body Copy", output);
+            Assert.Contains("Try Live Now", output);
+            Assert.Contains("Read Spec", output);
+            Assert.Contains("Custom KPI", output);
+            Assert.Contains("99.95%", output);
+            Assert.Contains("Measured live", output);
+        }
+    }
+
+    [Fact]
+    public void EditorHistory_SupportsUndoRedoCoalescingAndCapacityLimit()
+    {
+        var history = new EditorHistory(maxEntries: 3);
+        var s0 = new EditorSnapshot(new DesignConfig { Headline = "V0" }, "saas-editorial", false, null, null);
+        var s1 = new EditorSnapshot(new DesignConfig { Headline = "V1" }, "saas-editorial", false, null, null);
+        var s2 = new EditorSnapshot(new DesignConfig { Headline = "V2" }, "saas-editorial", false, null, null);
+
+        Assert.False(history.CanUndo);
+        Assert.False(history.CanRedo);
+
+        history.Push(s0);
+        history.Push(s1);
+        Assert.True(history.CanUndo);
+        Assert.Equal(2, history.UndoCount);
+
+        var undone = history.Undo(s2);
+        Assert.NotNull(undone);
+        Assert.Equal("V1", undone!.Config.Headline);
+        Assert.True(history.CanRedo);
+
+        var redone = history.Redo(undone);
+        Assert.NotNull(redone);
+        Assert.Equal("V2", redone!.Config.Headline);
+        Assert.False(history.CanRedo);
+
+        // Coalescing rapid edits under same key keeps one undo step
+        var t0 = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        history.Clear();
+        history.PushCoalesced(s0, "blk:1", TimeSpan.FromMilliseconds(800), t0);
+        history.PushCoalesced(s1, "blk:1", TimeSpan.FromMilliseconds(800), t0.AddMilliseconds(300));
+        Assert.Equal(1, history.UndoCount);
+
+        // Capacity cap
+        history.Push(s1);
+        history.Push(s2);
+        history.Push(s0);
+        Assert.Equal(3, history.UndoCount);
+    }
+
+    [Fact]
+    public void EditorMotionPresets_ExportAcrossAllFourTabsAndPreserveInClone()
+    {
+        var config = new DesignConfig
+        {
+            AnimationKey = "fade-rise",
+            Blocks =
+            [
+                new EditorBlock
+                {
+                    Type = "hero",
+                    Heading = "Animated Hero",
+                    AnimationKey = "shutter-reveal"
+                }
+            ]
+        };
+
+        var cloned = EditorService.CloneConfig(config);
+        Assert.Equal("fade-rise", cloned.AnimationKey);
+        Assert.Equal("shutter-reveal", cloned.Blocks[0].AnimationKey);
+
+        var bundle = CodeExportService.BuildForDesign("Motion Page", "saas-editorial", cloned, null, null);
+        Assert.Contains("data-anim=\"shutter-reveal\"", bundle.HtmlCss);
+        Assert.Contains("prefers-reduced-motion", bundle.HtmlCss);
+        Assert.Contains("animationKey: \"shutter-reveal\"", bundle.ReactTsx);
+        Assert.Contains("animationKey: \"shutter-reveal\"", bundle.TypeScript);
+        Assert.Contains("Shutter Reveal", bundle.AiPrompt);
+        Assert.Contains("Fade Rise", bundle.AiPrompt);
+    }
+
+    [Fact]
+    public void LibraryAnimations_PerComponentAndPerItem_ExportAcrossAllFourTabs()
+    {
+        var library = new List<AnimationRecord>
+        {
+            new()
+            {
+                Title = "Spring Card Lift",
+                DemoKey = "spring-card",
+                TriggerType = "hover",
+                Description = "Spring lift on card hover",
+                CssSnippet = ".spring-card-lift { transition: transform 200ms ease-out; }"
+            }
+        };
+
+        var config = new DesignConfig
+        {
+            AnimationKey = "fade-rise",
+            Blocks =
+            [
+                new EditorBlock
+                {
+                    Type = "stats",
+                    Heading = "Telemetry",
+                    HeadingAnimationKey = "kinetic-word-reveal",
+                    CtaAnimationKey = "magnetic-pill",
+                    PrimaryCta = "Inspect",
+                    Items =
+                    [
+                        new EditorBlockItem { Title = "Uptime", Value = "99.9%", AnimationKey = "spring-card" },
+                        new EditorBlockItem { Title = "Latency", Value = "18ms", AnimationKey = "tilt-card-3d" }
+                    ]
+                }
+            ]
+        };
+
+        var cloned = EditorService.CloneConfig(config);
+        Assert.Equal("kinetic-word-reveal", cloned.Blocks[0].HeadingAnimationKey);
+        Assert.Equal("magnetic-pill", cloned.Blocks[0].CtaAnimationKey);
+        Assert.Equal("spring-card", cloned.Blocks[0].Items[0].AnimationKey);
+        Assert.Equal("tilt-card-3d", cloned.Blocks[0].Items[1].AnimationKey);
+
+        var bundle = CodeExportService.BuildForDesign("Library Motion Page", "saas-editorial", cloned, null, null, library);
+
+        Assert.Contains("data-anim=\"kinetic-word-reveal\"", bundle.HtmlCss);
+        Assert.Contains("data-anim=\"spring-card\"", bundle.HtmlCss);
+        Assert.Contains("data-anim=\"tilt-card-3d\"", bundle.HtmlCss);
+        Assert.Contains(".spring-card-lift", bundle.HtmlCss);
+
+        Assert.Contains("headingAnimationKey: \"kinetic-word-reveal\"", bundle.ReactTsx);
+        Assert.Contains("ctaAnimationKey: \"magnetic-pill\"", bundle.ReactTsx);
+        Assert.Contains("animationKey: \"spring-card\"", bundle.ReactTsx);
+        Assert.Contains("animationKey: \"tilt-card-3d\"", bundle.ReactTsx);
+        Assert.Contains("useReducedMotion", bundle.ReactTsx);
+
+        Assert.Contains("attachLibraryMotion", bundle.TypeScript);
+        Assert.Contains("headingAnimationKey: \"kinetic-word-reveal\"", bundle.TypeScript);
+        Assert.Contains("animationKey: \"tilt-card-3d\"", bundle.TypeScript);
+
+        Assert.Contains("MANDATORY ANIMATIONS", bundle.AiPrompt);
+        Assert.Contains("Spring Card Lift", bundle.AiPrompt);
+        Assert.Contains("3D Perspective Tilt Card", bundle.AiPrompt);
+        Assert.Contains("Kinetic Word Reveal", bundle.AiPrompt);
+        Assert.Contains(".spring-card-lift { transition: transform 200ms ease-out; }", bundle.AiPrompt);
+        Assert.Contains("MUST wire up working CSS", bundle.AiPrompt);
+        Assert.Contains("Magnetic Action Pill", bundle.AiPrompt);
+        Assert.Contains("attachTiltCard", bundle.AiPrompt);
+        Assert.Contains("attachMagnetic", bundle.AiPrompt);
+        Assert.Contains("runKineticWordReveal", bundle.AiPrompt);
+        Assert.Contains("## Reference HTML + CSS Baseline", bundle.AiPrompt);
+        Assert.Contains("text-wrap: balance", bundle.AiPrompt);
     }
 }

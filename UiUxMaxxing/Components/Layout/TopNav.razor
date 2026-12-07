@@ -49,11 +49,12 @@
                 <span>Workspace</span>
             </a>
 
-            <div class="account-menu-wrap">
+            <div class="account-menu-wrap" @onkeydown="HandleAccountMenuKeyDown">
                 <button type="button"
                         class="account-trigger"
                         aria-haspopup="menu"
                         aria-expanded="@_accountMenuOpen"
+                        @ref="_accountTriggerRef"
                         @onclick="ToggleAccountMenu">
                     <span class="account-avatar" aria-hidden="true">@Session.CurrentProfile.Initials</span>
                     <span class="account-trigger__label">@Session.CurrentProfile.DisplayLabel</span>
@@ -144,6 +145,7 @@
     private bool _menuOpen;
     private bool _accountMenuOpen;
     private ElementReference _navRef;
+    private ElementReference _accountTriggerRef;
     private IJSObjectReference? _module;
 
     protected override void OnInitialized()
@@ -173,6 +175,15 @@
     private void ToggleAccountMenu() => _accountMenuOpen = !_accountMenuOpen;
 
     private void CloseAccountMenu() => _accountMenuOpen = false;
+
+    private async Task HandleAccountMenuKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape" && _accountMenuOpen)
+        {
+            _accountMenuOpen = false;
+            await _accountTriggerRef.FocusAsync();
+        }
+    }
 
     private void CloseMenu() => _menuOpen = false;
 

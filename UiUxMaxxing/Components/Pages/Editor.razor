@@ -14,6 +14,7 @@
 <PageTitle>Design Generator &amp; Editor — UI/UX Maxxing</PageTitle>
 
 <section class="editor-page" @ref="_rootRef">
+    <h1 class="sr-only">Design Generator &amp; Editor</h1>
     <div class="editor-topbar">
         <div class="editor-title-wrap">
             <label for="editor-design-title" class="sr-only">Design title</label>
@@ -46,6 +47,29 @@
                         @onclick="() => SetEditorMode(true)">
                     <Icon Name="layout-grid" Size="15" />
                     <span>Page Builder</span>
+                </button>
+            </div>
+
+            <span class="editor-toolbar__sep" role="separator" aria-orientation="vertical"></span>
+
+            <div class="editor-toolbar__group" role="group" aria-label="History">
+                <button type="button"
+                        class="editor-tool-btn"
+                        disabled="@(!_history.CanUndo)"
+                        title="Undo (⌘Z / Ctrl+Z)"
+                        aria-label="Undo"
+                        @onclick="Undo">
+                    <Icon Name="rotate-ccw" Size="15" />
+                    <span>Undo</span>
+                </button>
+                <button type="button"
+                        class="editor-tool-btn"
+                        disabled="@(!_history.CanRedo)"
+                        title="Redo (⌘⇧Z / Ctrl+Y)"
+                        aria-label="Redo"
+                        @onclick="Redo">
+                    <Icon Name="rotate-cw" Size="15" />
+                    <span>Redo</span>
                 </button>
             </div>
 
@@ -86,6 +110,10 @@
                 <button type="button" class="editor-tool-btn editor-tool-btn--ink" @onclick="DownloadPngAsync">
                     <Icon Name="download" Size="15" />
                     <span>Export PNG</span>
+                </button>
+                <button type="button" class="editor-tool-btn" @onclick="PreviewMotionAsync" disabled="@(!HasActiveMotion)" title="Replay active motion on canvas">
+                    <Icon Name="play" Size="15" />
+                    <span>Motion</span>
                 </button>
                 <button type="button" class="editor-tool-btn" @onclick="ResetToTemplateDefaults">
                     <Icon Name="rotate-ccw" Size="15" />
@@ -138,18 +166,34 @@
                      focusgroup="tablist nomemory"
                      aria-label="Editor inspector panels"
                      @ref="_tablistRef">
-                    <button type="button" role="tab" id="tab-blocks" class="editor-tab"
-                            aria-selected="@(_activeTab == "blocks" ? "true" : "false")"
-                            @onclick='() => SetEditorTab("blocks")'>
-                        <Icon Name="layout-grid" Size="14" />
-                        <span>Blocks</span>
-                    </button>
-                    <button type="button" role="tab" id="tab-template" class="editor-tab"
-                            aria-selected="@(_activeTab == "template" ? "true" : "false")"
-                            @onclick='() => _activeTab = "template"'>
-                        <Icon Name="layers" Size="14" />
-                        <span>Template</span>
-                    </button>
+                    @if (_blockBuilderMode)
+                    {
+                        <button type="button" role="tab" id="tab-blocks" class="editor-tab"
+                                aria-selected="@(_activeTab == "blocks" ? "true" : "false")"
+                                @onclick='() => _activeTab = "blocks"'>
+                            <Icon Name="layout-grid" Size="14" />
+                            <span>Blocks</span>
+                        </button>
+                        <button type="button" role="tab" id="tab-edit" class="editor-tab"
+                                aria-selected="@(_activeTab == "edit" ? "true" : "false")"
+                                @onclick='() => _activeTab = "edit"'>
+                            <Icon Name="edit" Size="14" />
+                            <span>Edit</span>
+                            @if (SelectedBlock is not null)
+                            {
+                                <span class="editor-tab__dot" aria-hidden="true"></span>
+                            }
+                        </button>
+                    }
+                    else
+                    {
+                        <button type="button" role="tab" id="tab-template" class="editor-tab"
+                                aria-selected="@(_activeTab == "template" ? "true" : "false")"
+                                @onclick='() => _activeTab = "template"'>
+                            <Icon Name="layers" Size="14" />
+                            <span>Template</span>
+                        </button>
+                    }
                     <button type="button" role="tab" id="tab-type" class="editor-tab"
                             aria-selected="@(_activeTab == "type" ? "true" : "false")"
                             @onclick='() => _activeTab = "type"'>
@@ -162,12 +206,15 @@
                         <Icon Name="palette" Size="14" />
                         <span>Colors</span>
                     </button>
-                    <button type="button" role="tab" id="tab-copy" class="editor-tab"
-                            aria-selected="@(_activeTab == "copy" ? "true" : "false")"
-                            @onclick='() => _activeTab = "copy"'>
-                        <Icon Name="sliders" Size="14" />
-                        <span>Copy</span>
-                    </button>
+                    @if (!_blockBuilderMode)
+                    {
+                        <button type="button" role="tab" id="tab-copy" class="editor-tab"
+                                aria-selected="@(_activeTab == "copy" ? "true" : "false")"
+                                @onclick='() => _activeTab = "copy"'>
+                            <Icon Name="sliders" Size="14" />
+                            <span>Copy</span>
+                        </button>
+                    }
                     <button type="button" role="tab" id="tab-saved" class="editor-tab"
                             aria-selected="@(_activeTab == "saved" ? "true" : "false")"
                             @onclick='() => _activeTab = "saved"'>
@@ -176,7 +223,7 @@
                     </button>
                 </div>
 
-                <div role="tabpanel" aria-labelledby="tab-blocks" hidden="@(_activeTab != "blocks")">
+                <div role="tabpanel" aria-labelledby="tab-blocks" hidden="@(!_blockBuilderMode || _activeTab != "blocks")">
                     <div class="editor-tabpanel">
                         <div class="editor-section-label">
                             <span>Starter page presets</span>
@@ -184,13 +231,29 @@
                         </div>
 
                         <div class="block-preset-row">
-                            <button type="button" class="cat-btn-sm" @onclick='() => ApplyBlockPreset("saas-launch")'>SaaS Launch</button>
-                            <button type="button" class="cat-btn-sm" @onclick='() => ApplyBlockPreset("analytics-overview")'>Analytics</button>
-                            <button type="button" class="cat-btn-sm" @onclick='() => ApplyBlockPreset("portfolio-showcase")'>Portfolio</button>
-                            <button type="button" class="cat-btn-sm cat-btn-sm--ink" @onclick='() => ApplyBlockPreset("from-current")'>From Template</button>
+                            @foreach (var preset in BlockPresets)
+                            {
+                                var isPresetActive = _activeBlockPreset == preset.Key;
+                                <button type="button"
+                                        class="cat-btn-sm @(isPresetActive ? "cat-btn-sm--ink" : string.Empty)"
+                                        aria-pressed="@(isPresetActive ? "true" : "false")"
+                                        @onclick="() => ApplyBlockPreset(preset.Key)">
+                                    @preset.Label
+                                </button>
+                            }
                         </div>
 
-                        <div class="editor-section-label" style="margin-top: 6px;">
+                        <div class="editor-section-label" style="margin-top: 4px;">
+                            <span>Page motion</span>
+                        </div>
+
+                        <MotionPicker AriaLabel="Page motion"
+                                      Value="@_config.AnimationKey"
+                                      Options="_motionOptions"
+                                      ValueChanged="SetPageAnimationAsync"
+                                      OnPreview="PreviewMotionAsync" />
+
+                        <div class="editor-section-label" style="margin-top: 4px;">
                             <span>Add component (click or drag)</span>
                         </div>
 
@@ -209,19 +272,94 @@
                             }
                         </div>
 
-                        @if (SelectedBlock is not null)
+                        @if (_config.Blocks.Count > 0)
+                        {
+                            <div class="editor-section-label" style="margin-top: 6px;">
+                                <span>Page sections</span>
+                                <span style="font-weight: 500; text-transform: none; letter-spacing: 0;">Click to edit</span>
+                            </div>
+
+                            <div class="block-outline">
+                                @for (var idx = 0; idx < _config.Blocks.Count; idx++)
+                                {
+                                    var b = _config.Blocks[idx];
+                                    var active = string.Equals(_selectedBlockId, b.Id, StringComparison.Ordinal);
+                                    <button type="button"
+                                            class="block-outline__item @(active ? "is-active" : string.Empty)"
+                                            @onclick="() => SelectBlock(b.Id)">
+                                        <span class="block-outline__type">@b.Type</span>
+                                        <span class="block-outline__title">@(string.IsNullOrWhiteSpace(b.Heading) ? "Untitled" : b.Heading)</span>
+                                        <Icon Name="edit" Size="13" />
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div role="tabpanel" aria-labelledby="tab-edit" hidden="@(!_blockBuilderMode || _activeTab != "edit")">
+                    <div class="editor-tabpanel">
+                        @if (SelectedBlock is null)
+                        {
+                            <div class="block-edit-empty">
+                                <p style="font-weight: 600;">No section selected</p>
+                                <p style="font-size: 0.8125rem; color: var(--muted);">
+                                    Click any section on the canvas or pick one from Blocks to edit its copy and items.
+                                </p>
+                                <button type="button" class="cat-btn-sm cat-btn-sm--ink" @onclick='() => _activeTab = "blocks"'>
+                                    Browse Blocks
+                                </button>
+                            </div>
+                        }
+                        else
                         {
                             <div class="block-edit-card">
                                 <div class="editor-section-label">
                                     <span>Edit @SelectedBlock.Type</span>
-                                    <button type="button" class="cat-btn-sm" @onclick="() => _selectedBlockId = null">Done</button>
+                                    <button type="button" class="cat-btn-sm" @onclick='() => _activeTab = "blocks"'>← Blocks</button>
                                 </div>
+
+                                <div class="editor-field">
+                                    <label for="blk-motion">Section motion</label>
+                                    <MotionPicker Id="blk-motion"
+                                                  AriaLabel="Section motion"
+                                                  Value="@SelectedBlock.AnimationKey"
+                                                  Options="_motionOptions"
+                                                  ValueChanged="SetBlockAnimationAsync"
+                                                  OnPreview='() => PreviewTargetMotionAsync($"blk:{SelectedBlock.Id}", SelectedBlock.AnimationKey)' />
+                                </div>
+
+                                <div class="editor-field">
+                                    <label for="blk-heading-motion">Heading motion</label>
+                                    <MotionPicker Id="blk-heading-motion"
+                                                  AriaLabel="Heading motion"
+                                                  Value="@SelectedBlock.HeadingAnimationKey"
+                                                  Options="_motionOptions"
+                                                  ValueChanged="SetBlockHeadingAnimationAsync"
+                                                  OnPreview='() => PreviewTargetMotionAsync($"blk:{SelectedBlock.Id}:heading", SelectedBlock.HeadingAnimationKey)' />
+                                </div>
+
+                                @if (SelectedBlock.Type is "navbar" or "hero" or "cta" or "pricing")
+                                {
+                                    <div class="editor-field">
+                                        <label for="blk-cta-motion">Button / CTA motion</label>
+                                        <MotionPicker Id="blk-cta-motion"
+                                                      AriaLabel="CTA motion"
+                                                      Value="@SelectedBlock.CtaAnimationKey"
+                                                      Options="_motionOptions"
+                                                      ValueChanged="SetBlockCtaAnimationAsync"
+                                                      OnPreview='() => PreviewTargetMotionAsync($"blk:{SelectedBlock.Id}:cta", SelectedBlock.CtaAnimationKey)' />
+                                    </div>
+                                }
 
                                 @if (SelectedBlock.Type is "hero" or "cta")
                                 {
                                     <div class="editor-field">
-                                        <label for="blk-variant">Variant</label>
-                                        <select id="blk-variant" class="filter-select" @bind="SelectedBlock.Variant">
+                                        <label for="blk-variant">Layout variant</label>
+                                        <select id="blk-variant"
+                                                class="filter-select"
+                                                value="@SelectedBlock.Variant"
+                                                @onchange='e => UpdateBlockField(b => b.Variant = e.Value?.ToString() ?? "default")'>
                                             <option value="default">Default</option>
                                             <option value="centered">Centered</option>
                                             @if (SelectedBlock.Type == "cta")
@@ -236,44 +374,106 @@
                                 {
                                     <div class="editor-field">
                                         <label for="blk-eyebrow">Eyebrow</label>
-                                        <input id="blk-eyebrow" type="text" class="editor-text-input" @bind="SelectedBlock.Eyebrow" @bind:event="oninput" />
+                                        <input id="blk-eyebrow"
+                                               type="text"
+                                               class="editor-text-input"
+                                               value="@SelectedBlock.Eyebrow"
+                                               @oninput="e => UpdateBlockField(b => b.Eyebrow = e.Value?.ToString() ?? string.Empty)" />
                                     </div>
                                 }
 
                                 <div class="editor-field">
                                     <label for="blk-heading">Heading / Brand</label>
-                                    <input id="blk-heading" type="text" class="editor-text-input" @bind="SelectedBlock.Heading" @bind:event="oninput" />
+                                    <input id="blk-heading"
+                                           type="text"
+                                           class="editor-text-input"
+                                           value="@SelectedBlock.Heading"
+                                           @oninput="e => UpdateBlockField(b => b.Heading = e.Value?.ToString() ?? string.Empty)" />
                                 </div>
 
                                 @if (SelectedBlock.Type is "hero" or "cta" or "footer")
                                 {
                                     <div class="editor-field">
                                         <label for="blk-body">Body</label>
-                                        <textarea id="blk-body" rows="2" class="editor-textarea" @bind="SelectedBlock.Body" @bind:event="oninput"></textarea>
+                                        <textarea id="blk-body"
+                                                  rows="2"
+                                                  class="editor-textarea"
+                                                  value="@SelectedBlock.Body"
+                                                  @oninput="e => UpdateBlockField(b => b.Body = e.Value?.ToString() ?? string.Empty)"></textarea>
                                     </div>
                                 }
 
+                                <div class="editor-field">
+                                    <label for="blk-motion">Section motion</label>
+                                    <MotionPicker Id="blk-motion"
+                                                  AriaLabel="Section motion"
+                                                  Value="@SelectedBlock.AnimationKey"
+                                                  Options="_motionOptions"
+                                                  ValueChanged="SetBlockAnimationAsync"
+                                                  OnPreview='() => PreviewTargetMotionAsync($"blk:{SelectedBlock.Id}", SelectedBlock.AnimationKey)' />
+                                </div>
+
+                                <div class="editor-field">
+                                    <label for="blk-heading-motion">Heading motion</label>
+                                    <MotionPicker Id="blk-heading-motion"
+                                                  AriaLabel="Heading motion"
+                                                  Value="@SelectedBlock.HeadingAnimationKey"
+                                                  Options="_motionOptions"
+                                                  ValueChanged="SetBlockHeadingAnimationAsync"
+                                                  OnPreview='() => PreviewTargetMotionAsync($"blk:{SelectedBlock.Id}:heading", SelectedBlock.HeadingAnimationKey)' />
+                                </div>
+
                                 @if (SelectedBlock.Type is "navbar" or "hero" or "cta" or "pricing")
+                                {
+                                    <div class="editor-field">
+                                        <label for="blk-cta-motion">Button / CTA motion</label>
+                                        <MotionPicker Id="blk-cta-motion"
+                                                      AriaLabel="CTA motion"
+                                                      Value="@SelectedBlock.CtaAnimationKey"
+                                                      Options="_motionOptions"
+                                                      ValueChanged="SetBlockCtaAnimationAsync"
+                                                      OnPreview='() => PreviewTargetMotionAsync($"blk:{SelectedBlock.Id}:cta", SelectedBlock.CtaAnimationKey)' />
+                                    </div>
+                                }
+
+                                @if (SelectedBlock.Type is "hero" or "cta")
                                 {
                                     <div class="editor-color-grid">
                                         <div class="editor-field">
                                             <label for="blk-cta1">Primary CTA</label>
-                                            <input id="blk-cta1" type="text" class="editor-text-input" @bind="SelectedBlock.PrimaryCta" @bind:event="oninput" />
+                                            <input id="blk-cta1"
+                                                   type="text"
+                                                   class="editor-text-input"
+                                                   value="@SelectedBlock.PrimaryCta"
+                                                   @oninput="e => UpdateBlockField(b => b.PrimaryCta = e.Value?.ToString() ?? string.Empty)" />
                                         </div>
-                                        @if (SelectedBlock.Type is "hero" or "cta")
-                                        {
-                                            <div class="editor-field">
-                                                <label for="blk-cta2">Secondary CTA</label>
-                                                <input id="blk-cta2" type="text" class="editor-text-input" @bind="SelectedBlock.SecondaryCta" @bind:event="oninput" />
-                                            </div>
-                                        }
+                                        <div class="editor-field">
+                                            <label for="blk-cta2">Secondary CTA</label>
+                                            <input id="blk-cta2"
+                                                   type="text"
+                                                   class="editor-text-input"
+                                                   value="@SelectedBlock.SecondaryCta"
+                                                   @oninput="e => UpdateBlockField(b => b.SecondaryCta = e.Value?.ToString() ?? string.Empty)" />
+                                        </div>
+                                    </div>
+                                }
+                                else if (SelectedBlock.Type is "navbar" or "pricing")
+                                {
+                                    <div class="editor-field">
+                                        <label for="blk-cta1">Primary CTA</label>
+                                        <input id="blk-cta1"
+                                               type="text"
+                                               class="editor-text-input"
+                                               value="@SelectedBlock.PrimaryCta"
+                                               @oninput="e => UpdateBlockField(b => b.PrimaryCta = e.Value?.ToString() ?? string.Empty)" />
                                     </div>
                                 }
 
                                 @if (SelectedBlock.Items.Count > 0 || SelectedBlock.Type is "navbar" or "stats" or "bento" or "pricing" or "testimonials" or "faq" or "footer")
                                 {
+                                    var isLinkList = SelectedBlock.Type is "navbar" or "footer";
                                     <div class="editor-section-label" style="margin-top: 4px;">
-                                        <span>Items (@SelectedBlock.Items.Count)</span>
+                                        <span>@(isLinkList ? "Nav links" : "Items") (@SelectedBlock.Items.Count)</span>
                                         <button type="button" class="cat-btn-sm" @onclick="() => AddBlockItem(SelectedBlock)">+ Add</button>
                                     </div>
 
@@ -281,20 +481,76 @@
                                     {
                                         var itemIdx = idx;
                                         var bItem = SelectedBlock.Items[itemIdx];
-                                        <div class="block-item-row">
-                                            <input type="text" class="editor-text-input" placeholder="Title" aria-label="Item title" @bind="bItem.Title" @bind:event="oninput" />
-                                            @if (SelectedBlock.Type is "stats" or "bento" or "pricing" or "testimonials")
-                                            {
-                                                <input type="text" class="editor-text-input" placeholder="Value / Role" aria-label="Item value" @bind="bItem.Value" @bind:event="oninput" />
-                                            }
-                                            @if (SelectedBlock.Type is "stats" or "bento" or "pricing" or "testimonials" or "faq")
-                                            {
-                                                <input type="text" class="editor-text-input" placeholder="Subtitle / Quote" aria-label="Item subtitle" @bind="bItem.Subtitle" @bind:event="oninput" />
-                                            }
-                                            <button type="button" class="cat-btn-sm" aria-label="Remove item" @onclick="() => RemoveBlockItem(SelectedBlock, itemIdx)">
-                                                <Icon Name="x" Size="13" />
-                                            </button>
-                                        </div>
+
+                                        @if (isLinkList)
+                                        {
+                                            <div class="block-item-card">
+                                                <div class="block-link-row">
+                                                    <input type="text"
+                                                           class="editor-text-input"
+                                                           placeholder="Link label"
+                                                           aria-label="Link label @(itemIdx + 1)"
+                                                           value="@bItem.Title"
+                                                           @oninput="e => UpdateBlockItemField(bItem, it => it.Title = e.Value?.ToString() ?? string.Empty)" />
+                                                    <button type="button"
+                                                            class="block-remove-btn"
+                                                            title="Remove link"
+                                                            aria-label="Remove link @(itemIdx + 1)"
+                                                            @onclick="() => RemoveBlockItem(SelectedBlock, itemIdx)">
+                                                        <Icon Name="trash" Size="14" />
+                                                    </button>
+                                                </div>
+                                                <MotionPicker AriaLabel="@($"Link {itemIdx + 1} animation")"
+                                                              Value="@bItem.AnimationKey"
+                                                              Options="_motionOptions"
+                                                              ValueChanged="k => SetBlockItemAnimationAsync(SelectedBlock.Id, itemIdx, bItem, k)"
+                                                              OnPreview='() => PreviewTargetMotionAsync($"blk:{SelectedBlock.Id}:item:{itemIdx}", bItem.AnimationKey)' />
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="block-item-card">
+                                                <div class="block-item-card__head">
+                                                    <span>Item @(itemIdx + 1)</span>
+                                                    <button type="button"
+                                                            class="block-remove-btn"
+                                                            title="Remove item"
+                                                            aria-label="Remove item @(itemIdx + 1)"
+                                                            @onclick="() => RemoveBlockItem(SelectedBlock, itemIdx)">
+                                                        <Icon Name="trash" Size="13" />
+                                                    </button>
+                                                </div>
+                                                <input type="text"
+                                                       class="editor-text-input"
+                                                       placeholder="Title"
+                                                       aria-label="Item @(itemIdx + 1) title"
+                                                       value="@bItem.Title"
+                                                       @oninput="e => UpdateBlockItemField(bItem, it => it.Title = e.Value?.ToString() ?? string.Empty)" />
+                                                @if (SelectedBlock.Type is "stats" or "bento" or "pricing" or "testimonials")
+                                                {
+                                                    <input type="text"
+                                                           class="editor-text-input"
+                                                           placeholder="Value / Role"
+                                                           aria-label="Item @(itemIdx + 1) value"
+                                                           value="@bItem.Value"
+                                                           @oninput="e => UpdateBlockItemField(bItem, it => it.Value = e.Value?.ToString() ?? string.Empty)" />
+                                                }
+                                                @if (SelectedBlock.Type is "stats" or "bento" or "pricing" or "testimonials" or "faq")
+                                                {
+                                                    <input type="text"
+                                                           class="editor-text-input"
+                                                           placeholder="Subtitle / Quote"
+                                                           aria-label="Item @(itemIdx + 1) subtitle"
+                                                           value="@bItem.Subtitle"
+                                                           @oninput="e => UpdateBlockItemField(bItem, it => it.Subtitle = e.Value?.ToString() ?? string.Empty)" />
+                                                }
+                                                <MotionPicker AriaLabel="@($"Item {itemIdx + 1} animation")"
+                                                              Value="@bItem.AnimationKey"
+                                                              Options="_motionOptions"
+                                                              ValueChanged="k => SetBlockItemAnimationAsync(SelectedBlock.Id, itemIdx, bItem, k)"
+                                                              OnPreview='() => PreviewTargetMotionAsync($"blk:{SelectedBlock.Id}:item:{itemIdx}", bItem.AnimationKey)' />
+                                            </div>
+                                        }
                                     }
                                 }
                             </div>
@@ -302,7 +558,7 @@
                     </div>
                 </div>
 
-                <div role="tabpanel" aria-labelledby="tab-template" hidden="@(_activeTab != "template")">
+                <div role="tabpanel" aria-labelledby="tab-template" hidden="@(_blockBuilderMode || _activeTab != "template")">
                     <div class="editor-tabpanel">
                         <div class="editor-section-label">
                             <span>Select base design (@_designs.Count)</span>
@@ -334,6 +590,15 @@
                         </div>
 
                         <div class="editor-section-label" style="margin-top: 6px;">
+                            <span>Page motion</span>
+                        </div>
+                        <MotionPicker AriaLabel="Template page motion"
+                                      Value="@_config.AnimationKey"
+                                      Options="_motionOptions"
+                                      ValueChanged="SetPageAnimationAsync"
+                                      OnPreview="PreviewMotionAsync" />
+
+                        <div class="editor-section-label" style="margin-top: 6px;">
                             <span>Specimen image</span>
                         </div>
                         <div class="editor-image-grid">
@@ -360,7 +625,7 @@
                                 var active = string.Equals(_config.HeadingFont, font.Name, StringComparison.OrdinalIgnoreCase);
                                 <button type="button"
                                         class="editor-choice-btn @(active ? "is-active" : string.Empty)"
-                                        @onclick="() => _config.HeadingFont = font.Name">
+                                        @onclick="() => SetHeadingFont(font.Name)">
                                     <span style="font-family: @font.Family; font-size: 1rem;">@font.Name</span>
                                     <span class="cat-chip">@font.Category</span>
                                 </button>
@@ -368,7 +633,10 @@
                         </div>
 
                         <div class="editor-section-label" style="margin-top: 6px;"><span>Body font</span></div>
-                        <select class="filter-select" aria-label="Select body font" @bind="_config.BodyFont">
+                        <select class="filter-select"
+                                aria-label="Select body font"
+                                value="@_config.BodyFont"
+                                @onchange="e => SetBodyFont(e.Value?.ToString())">
                             @foreach (var font in _fonts)
                             {
                                 <option value="@font.Name">@font.Name (@font.Category)</option>
@@ -459,34 +727,58 @@
 
                         <div class="editor-field" style="margin-top: 4px;">
                             <label for="editor-radius">Corner radius (@(_config.RadiusPx)px)</label>
-                            <input id="editor-radius" type="range" min="0" max="24" step="1" @bind="_config.RadiusPx" @bind:event="oninput" />
+                            <input id="editor-radius"
+                                   type="range"
+                                   min="0"
+                                   max="24"
+                                   step="1"
+                                   value="@_config.RadiusPx"
+                                   @oninput="e => UpdateRadius(e.Value?.ToString())" />
                         </div>
                     </div>
                 </div>
 
-                <div role="tabpanel" aria-labelledby="tab-copy" hidden="@(_activeTab != "copy")">
+                <div role="tabpanel" aria-labelledby="tab-copy" hidden="@(_blockBuilderMode || _activeTab != "copy")">
                     <div class="editor-tabpanel">
                         <div class="editor-field">
                             <label for="copy-brand">Brand name</label>
-                            <input id="copy-brand" type="text" class="editor-text-input" @bind="_config.BrandName" @bind:event="oninput" />
+                            <input id="copy-brand" type="text" class="editor-text-input" value="@_config.BrandName" @oninput='e => UpdateCopyField("copy-brand", () => _config.BrandName = e.Value?.ToString() ?? string.Empty)' />
                         </div>
                         <div class="editor-field">
                             <label for="copy-headline">Headline</label>
-                            <textarea id="copy-headline" rows="2" class="editor-textarea" @bind="_config.Headline" @bind:event="oninput"></textarea>
+                            <textarea id="copy-headline" rows="2" class="editor-textarea" value="@_config.Headline" @oninput='e => UpdateCopyField("copy-headline", () => _config.Headline = e.Value?.ToString() ?? string.Empty)'></textarea>
                         </div>
                         <div class="editor-field">
                             <label for="copy-subheadline">Subheadline</label>
-                            <textarea id="copy-subheadline" rows="3" class="editor-textarea" @bind="_config.Subheadline" @bind:event="oninput"></textarea>
+                            <textarea id="copy-subheadline" rows="3" class="editor-textarea" value="@_config.Subheadline" @oninput='e => UpdateCopyField("copy-subheadline", () => _config.Subheadline = e.Value?.ToString() ?? string.Empty)'></textarea>
                         </div>
                         <div class="editor-color-grid">
                             <div class="editor-field">
                                 <label for="copy-cta1">Primary CTA</label>
-                                <input id="copy-cta1" type="text" class="editor-text-input" @bind="_config.PrimaryCta" @bind:event="oninput" />
+                                <input id="copy-cta1" type="text" class="editor-text-input" value="@_config.PrimaryCta" @oninput='e => UpdateCopyField("copy-cta1", () => _config.PrimaryCta = e.Value?.ToString() ?? string.Empty)' />
                             </div>
                             <div class="editor-field">
                                 <label for="copy-cta2">Secondary CTA</label>
-                                <input id="copy-cta2" type="text" class="editor-text-input" @bind="_config.SecondaryCta" @bind:event="oninput" />
+                                <input id="copy-cta2" type="text" class="editor-text-input" value="@_config.SecondaryCta" @oninput='e => UpdateCopyField("copy-cta2", () => _config.SecondaryCta = e.Value?.ToString() ?? string.Empty)' />
                             </div>
+                        </div>
+                        <div class="editor-field">
+                            <label for="tpl-heading-motion">Heading motion</label>
+                            <MotionPicker Id="tpl-heading-motion"
+                                          AriaLabel="Template heading motion"
+                                          Value="@_config.HeadingAnimationKey"
+                                          Options="_motionOptions"
+                                          ValueChanged="SetTemplateHeadingAnimationAsync"
+                                          OnPreview="PreviewMotionAsync" />
+                        </div>
+                        <div class="editor-field">
+                            <label for="tpl-cta-motion">CTA button motion</label>
+                            <MotionPicker Id="tpl-cta-motion"
+                                          AriaLabel="Template CTA motion"
+                                          Value="@_config.CtaAnimationKey"
+                                          Options="_motionOptions"
+                                          ValueChanged="SetTemplateCtaAnimationAsync"
+                                          OnPreview="PreviewMotionAsync" />
                         </div>
                     </div>
                 </div>
@@ -540,12 +832,20 @@
             </aside>
 
             <div class="editor-canvas-col">
+                @if (_blockBuilderMode)
+                {
+                    <p class="block-canvas-hint">
+                        Page Builder · @_config.Blocks.Count @(_config.Blocks.Count == 1 ? "section" : "sections") · Click any section on the canvas to edit its copy, or drag handles to reorder.
+                    </p>
+                }
                 <div class="editor-stage">
                     <div class="editor-canvas-frame @(_mobileViewport ? "editor-canvas-frame--mobile" : "editor-canvas-frame--desktop")">
                         @if (_blockBuilderMode)
                         {
                             <PageBlockRenderer ElementId="editor-canvas"
                                                Config="_config"
+                                               Revision="@_blockRevision"
+                                               Animations="_animations"
                                                HeadingFontCss="@HeadingFontCss"
                                                BodyFontCss="@BodyFontCss"
                                                SelectedBlockId="@_selectedBlockId"
@@ -571,6 +871,7 @@
                 <CodeExportPanel Bundle="@CurrentExportBundle"
                                  FileBaseName="@_designTitle"
                                  BadgeText="@ContrastLabel"
+                                 Revision="@_blockRevision"
                                  ShowDownload="true" />
             </div>
         </div>
@@ -583,10 +884,13 @@
     [SupplyParameterFromQuery(Name = "designId")] public Guid? QueryDesignId { get; set; }
     [SupplyParameterFromQuery(Name = "font")] public string? QueryFont { get; set; }
     [SupplyParameterFromQuery(Name = "palette")] public string? QueryPalette { get; set; }
+    [SupplyParameterFromQuery(Name = "animation")] public string? QueryAnimation { get; set; }
 
     private IReadOnlyList<DesignRecord> _designs = [];
     private IReadOnlyList<FontRecord> _fonts = [];
     private IReadOnlyList<ColorPaletteRecord> _palettes = [];
+    private IReadOnlyList<AnimationRecord> _animations = [];
+    private IReadOnlyList<EditorAnimationOption> _motionOptions = [];
     private IReadOnlyList<SavedDesignRecord> _savedDesigns = [];
 
     private DesignConfig _config = new();
@@ -600,13 +904,26 @@
     private bool _blockBuilderMode;
     private string? _selectedBlockId;
     private string? _draggedPaletteType;
+    private string? _activeBlockPreset = "from-current";
+    private int _blockRevision;
     private bool _mobileViewport;
+
+    private static readonly (string Key, string Label)[] BlockPresets =
+    [
+        ("saas-launch", "SaaS Launch"),
+        ("analytics-overview", "Analytics"),
+        ("portfolio-showcase", "Portfolio"),
+        ("from-current", "From Template")
+    ];
     private bool _keepThemeAndFontsOnSwitch;
     private bool _loading = true;
     private bool _saving;
     private bool _fontsLoadedInBrowser;
     private string _liveStatus = string.Empty;
     private string _loadedRouteKey = string.Empty;
+
+    private readonly EditorHistory _history = new();
+    private DotNetObjectReference<Editor>? _selfRef;
 
     private ElementReference _rootRef;
     private ElementReference _toolbarRef;
@@ -653,8 +970,18 @@
         }
     }
 
+    private bool HasActiveMotion =>
+        (_config.AnimationKey is not null && _config.AnimationKey != "none")
+        || (_config.HeadingAnimationKey is not null && _config.HeadingAnimationKey != "none")
+        || (_config.CtaAnimationKey is not null && _config.CtaAnimationKey != "none")
+        || (_blockBuilderMode && _config.Blocks.Any(b =>
+            (b.AnimationKey is not null && b.AnimationKey != "none")
+            || (b.HeadingAnimationKey is not null && b.HeadingAnimationKey != "none")
+            || (b.CtaAnimationKey is not null && b.CtaAnimationKey != "none")
+            || b.Items.Any(it => it.AnimationKey is not null && it.AnimationKey != "none")));
+
     private CodeExportBundle CurrentExportBundle =>
-        CodeExportService.BuildForDesign(_designTitle, _templateKey, EffectiveExportConfig, HeadingFontRecord, BodyFontRecord);
+        CodeExportService.BuildForDesign(_designTitle, _templateKey, EffectiveExportConfig, HeadingFontRecord, BodyFontRecord, _animations);
 
     private string ContrastLabel
     {
@@ -672,11 +999,14 @@
         var dTask = Catalog.GetDesignsAsync();
         var fTask = Catalog.GetFontsAsync();
         var pTask = Catalog.GetPalettesAsync();
-        await Task.WhenAll(dTask, fTask, pTask);
+        var aTask = Catalog.GetAnimationsAsync();
+        await Task.WhenAll(dTask, fTask, pTask, aTask);
 
         _designs = dTask.Result;
         _fonts = fTask.Result;
         _palettes = pTask.Result;
+        _animations = aTask.Result;
+        _motionOptions = EditorMotionPresets.BuildLibraryOptions(_animations);
 
         if (Session.IsAuthenticated)
         {
@@ -693,7 +1023,7 @@
             return;
         }
 
-        var routeKey = $"{DesignId}|{SavedId}|{QueryDesignId}|{QueryFont}|{QueryPalette}";
+        var routeKey = $"{DesignId}|{SavedId}|{QueryDesignId}|{QueryFont}|{QueryPalette}|{QueryAnimation}";
         if (routeKey == _loadedRouteKey)
         {
             return;
@@ -740,6 +1070,16 @@
                 ApplyPalette(matchPalette);
             }
         }
+
+        if (!string.IsNullOrWhiteSpace(QueryAnimation))
+        {
+            var normalized = EditorMotionPresets.Normalize(QueryAnimation);
+            if (normalized != "none")
+            {
+                _config.AnimationKey = normalized;
+                _blockRevision++;
+            }
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -747,6 +1087,11 @@
         try
         {
             _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
+            if (firstRender)
+            {
+                _selfRef ??= DotNetObjectReference.Create(this);
+                await _module.InvokeVoidAsync("initEditorShortcuts", _selfRef);
+            }
             if (firstRender || !_fontsLoadedInBrowser)
             {
                 await _module.InvokeVoidAsync("initHoverIcons", _rootRef);
@@ -775,11 +1120,13 @@
 
     private void SelectTemplate(DesignRecord design)
     {
+        RecordSnapshot();
         LoadBaseDesign(design, _keepThemeAndFontsOnSwitch);
         if (!_currentSavedId.HasValue)
         {
             _designTitle = $"{design.Title} Remix";
         }
+        _blockRevision++;
         Announce($"Template switched to {design.Title}");
     }
 
@@ -831,25 +1178,300 @@
             _blockBuilderMode = false;
             _selectedBlockId = null;
         }
+        _history.Clear();
+        _blockRevision++;
         Announce($"Loaded saved design {saved.Title}");
+    }
+
+    private EditorSnapshot CaptureSnapshot() =>
+        new(_config, _templateKey, _blockBuilderMode, _selectedBlockId, _activeBlockPreset);
+
+    private void RecordSnapshot() => _history.Push(CaptureSnapshot());
+
+    private void RecordCoalescedSnapshot(string key) => _history.PushCoalesced(CaptureSnapshot(), key);
+
+    private void RestoreSnapshot(EditorSnapshot snap)
+    {
+        _config = EditorService.CloneConfig(snap.Config);
+        _templateKey = snap.TemplateKey;
+        _blockBuilderMode = snap.BlockBuilderMode;
+        _selectedBlockId = snap.SelectedBlockId;
+        _activeBlockPreset = snap.ActiveBlockPreset;
+
+        if (_blockBuilderMode && _activeTab is "template" or "copy")
+        {
+            _activeTab = "blocks";
+        }
+        else if (!_blockBuilderMode && _activeTab is "blocks" or "edit")
+        {
+            _activeTab = "template";
+        }
+
+        _blockRevision++;
+    }
+
+    private void Undo()
+    {
+        var previous = _history.Undo(CaptureSnapshot());
+        if (previous is null)
+        {
+            return;
+        }
+        RestoreSnapshot(previous);
+        Announce("Undid last change");
+    }
+
+    private void Redo()
+    {
+        var next = _history.Redo(CaptureSnapshot());
+        if (next is null)
+        {
+            return;
+        }
+        RestoreSnapshot(next);
+        Announce("Redid change");
+    }
+
+    [JSInvokable]
+    public void OnUndoShortcut()
+    {
+        Undo();
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnRedoShortcut()
+    {
+        Redo();
+        StateHasChanged();
+    }
+
+    private void SetHeadingFont(string fontName)
+    {
+        if (string.Equals(_config.HeadingFont, fontName, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        RecordSnapshot();
+        _config.HeadingFont = fontName;
+        _blockRevision++;
+    }
+
+    private void SetBodyFont(string? fontName)
+    {
+        if (string.IsNullOrWhiteSpace(fontName)
+            || string.Equals(_config.BodyFont, fontName, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        RecordSnapshot();
+        _config.BodyFont = fontName;
+        _blockRevision++;
+    }
+
+    private async Task SetPageAnimationAsync(string? raw)
+    {
+        var key = EditorMotionPresets.Normalize(raw);
+        if (string.Equals(_config.AnimationKey, key, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        RecordSnapshot();
+        _config.AnimationKey = key;
+        _blockRevision++;
+        Announce($"Page motion set to {EditorMotionPresets.GetLabel(key, _animations)}");
+        if (key != "none")
+        {
+            await PreviewMotionAsync();
+        }
+    }
+
+    private async Task SetTemplateHeadingAnimationAsync(string? raw)
+    {
+        var key = EditorMotionPresets.Normalize(raw);
+        if (string.Equals(_config.HeadingAnimationKey, key, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        RecordSnapshot();
+        _config.HeadingAnimationKey = key;
+        _blockRevision++;
+        if (key != "none")
+        {
+            await PreviewMotionAsync();
+        }
+    }
+
+    private async Task SetTemplateCtaAnimationAsync(string? raw)
+    {
+        var key = EditorMotionPresets.Normalize(raw);
+        if (string.Equals(_config.CtaAnimationKey, key, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        RecordSnapshot();
+        _config.CtaAnimationKey = key;
+        _blockRevision++;
+        if (key != "none")
+        {
+            await PreviewMotionAsync();
+        }
+    }
+
+    private async Task SetBlockAnimationAsync(string? raw)
+    {
+        if (SelectedBlock is null)
+        {
+            return;
+        }
+        var key = EditorMotionPresets.Normalize(raw);
+        if (string.Equals(SelectedBlock.AnimationKey, key, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        RecordSnapshot();
+        SelectedBlock.AnimationKey = key;
+        _blockRevision++;
+        Announce($"Section motion set to {EditorMotionPresets.GetLabel(key, _animations)}");
+        if (key != "none")
+        {
+            await PreviewTargetMotionAsync($"blk:{SelectedBlock.Id}", key);
+        }
+    }
+
+    private async Task SetBlockHeadingAnimationAsync(string? raw)
+    {
+        if (SelectedBlock is null)
+        {
+            return;
+        }
+        var key = EditorMotionPresets.Normalize(raw);
+        if (string.Equals(SelectedBlock.HeadingAnimationKey, key, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        RecordSnapshot();
+        SelectedBlock.HeadingAnimationKey = key;
+        _blockRevision++;
+        if (key != "none")
+        {
+            await PreviewTargetMotionAsync($"blk:{SelectedBlock.Id}:heading", key);
+        }
+    }
+
+    private async Task SetBlockCtaAnimationAsync(string? raw)
+    {
+        if (SelectedBlock is null)
+        {
+            return;
+        }
+        var key = EditorMotionPresets.Normalize(raw);
+        if (string.Equals(SelectedBlock.CtaAnimationKey, key, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        RecordSnapshot();
+        SelectedBlock.CtaAnimationKey = key;
+        _blockRevision++;
+        if (key != "none")
+        {
+            await PreviewTargetMotionAsync($"blk:{SelectedBlock.Id}:cta", key);
+        }
+    }
+
+    private async Task SetBlockItemAnimationAsync(string blockId, int itemIndex, EditorBlockItem item, string? raw)
+    {
+        var key = EditorMotionPresets.Normalize(raw);
+        if (string.Equals(item.AnimationKey, key, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        RecordSnapshot();
+        item.AnimationKey = key;
+        _blockRevision++;
+        if (key != "none")
+        {
+            await PreviewTargetMotionAsync($"blk:{blockId}:item:{itemIndex}", key);
+        }
+    }
+
+    private async Task PreviewTargetMotionAsync(string targetKey, string demoKey)
+    {
+        if (string.IsNullOrWhiteSpace(demoKey) || demoKey == "none")
+        {
+            return;
+        }
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
+            await _module.InvokeVoidAsync("playEditorTargetMotion", "editor-canvas", targetKey, demoKey);
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    private async Task PreviewMotionAsync()
+    {
+        if (!HasActiveMotion)
+        {
+            return;
+        }
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
+            await _module.InvokeVoidAsync("playEditorMotionPreview", "editor-canvas", _config.AnimationKey);
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    private void UpdateRadius(string? raw)
+    {
+        if (!int.TryParse(raw, out var r))
+        {
+            return;
+        }
+        var clamped = Math.Clamp(r, 0, 24);
+        if (clamped == _config.RadiusPx)
+        {
+            return;
+        }
+        RecordCoalescedSnapshot("radius");
+        _config.RadiusPx = clamped;
+        _blockRevision++;
+    }
+
+    private void UpdateCopyField(string key, Action mutate)
+    {
+        RecordCoalescedSnapshot(key);
+        mutate();
+        _blockRevision++;
     }
 
     private void SetEditorMode(bool blockBuilder)
     {
+        if (_blockBuilderMode == blockBuilder)
+        {
+            return;
+        }
+        RecordSnapshot();
         _blockBuilderMode = blockBuilder;
         if (_blockBuilderMode)
         {
             if (_config.Blocks.Count == 0)
             {
                 _config.Blocks = EditorBlockFactory.CreatePreset("from-current", _config);
+                _activeBlockPreset = "from-current";
+                _blockRevision++;
             }
             _selectedBlockId ??= _config.Blocks.FirstOrDefault()?.Id;
-            _activeTab = "blocks";
+            if (_activeTab is "template" or "copy")
+            {
+                _activeTab = "blocks";
+            }
             Announce("Switched to Page Builder mode");
         }
         else
         {
-            if (_activeTab == "blocks")
+            if (_activeTab is "blocks" or "edit")
             {
                 _activeTab = "template";
             }
@@ -857,44 +1479,50 @@
         }
     }
 
-    private void SetEditorTab(string tab)
-    {
-        _activeTab = tab;
-        if (tab == "blocks" && !_blockBuilderMode)
-        {
-            SetEditorMode(true);
-        }
-    }
-
     private void ApplyBlockPreset(string presetKey)
     {
+        RecordSnapshot();
         _blockBuilderMode = true;
+        _activeBlockPreset = presetKey;
         _config.Blocks = EditorBlockFactory.CreatePreset(presetKey, _config);
         _selectedBlockId = _config.Blocks.FirstOrDefault()?.Id;
+        _blockRevision++;
         Announce($"Loaded {presetKey} page preset");
     }
 
     private void AddBlock(string blockType)
     {
+        RecordSnapshot();
         _blockBuilderMode = true;
+        _activeBlockPreset = null;
         var block = EditorBlockFactory.Create(blockType);
         _config.Blocks.Add(block);
         _selectedBlockId = block.Id;
+        _activeTab = "edit";
+        _blockRevision++;
         Announce($"Added {blockType} block");
     }
 
     private void DropNewBlock((string BlockType, int InsertIndex) args)
     {
+        RecordSnapshot();
         _draggedPaletteType = null;
         _blockBuilderMode = true;
+        _activeBlockPreset = null;
         var block = EditorBlockFactory.Create(args.BlockType);
         var idx = Math.Clamp(args.InsertIndex, 0, _config.Blocks.Count);
         _config.Blocks.Insert(idx, block);
         _selectedBlockId = block.Id;
+        _activeTab = "edit";
+        _blockRevision++;
         Announce($"Inserted {args.BlockType} block");
     }
 
-    private void SelectBlock(string blockId) => _selectedBlockId = blockId;
+    private void SelectBlock(string blockId)
+    {
+        _selectedBlockId = blockId;
+        _activeTab = "edit";
+    }
 
     private void ReorderBlock((int FromIndex, int ToIndex) move)
     {
@@ -905,10 +1533,13 @@
             return;
         }
 
+        RecordSnapshot();
+        _activeBlockPreset = null;
         var item = _config.Blocks[move.FromIndex];
         _config.Blocks.RemoveAt(move.FromIndex);
         _config.Blocks.Insert(move.ToIndex, item);
         _selectedBlockId = item.Id;
+        _blockRevision++;
     }
 
     private void DuplicateBlock(string blockId)
@@ -919,6 +1550,8 @@
             return;
         }
 
+        RecordSnapshot();
+        _activeBlockPreset = null;
         var src = _config.Blocks[idx];
         var copy = new EditorBlock
         {
@@ -930,15 +1563,21 @@
             Body = src.Body,
             PrimaryCta = src.PrimaryCta,
             SecondaryCta = src.SecondaryCta,
+            AnimationKey = src.AnimationKey,
+            HeadingAnimationKey = src.HeadingAnimationKey,
+            CtaAnimationKey = src.CtaAnimationKey,
             Items = src.Items.Select(it => new EditorBlockItem
             {
                 Title = it.Title,
                 Value = it.Value,
-                Subtitle = it.Subtitle
+                Subtitle = it.Subtitle,
+                AnimationKey = it.AnimationKey
             }).ToList()
         };
         _config.Blocks.Insert(idx + 1, copy);
         _selectedBlockId = copy.Id;
+        _activeTab = "edit";
+        _blockRevision++;
     }
 
     private void DeleteBlock(string blockId)
@@ -949,26 +1588,56 @@
             return;
         }
 
+        RecordSnapshot();
+        _activeBlockPreset = null;
         _config.Blocks.RemoveAt(idx);
         if (_selectedBlockId == blockId)
         {
             _selectedBlockId = _config.Blocks.FirstOrDefault()?.Id;
         }
+        _blockRevision++;
     }
 
-    private void AddBlockItem(EditorBlock block) =>
+    private void UpdateBlockField(Action<EditorBlock> mutate)
+    {
+        if (SelectedBlock is null)
+        {
+            return;
+        }
+        RecordCoalescedSnapshot($"blk:{SelectedBlock.Id}");
+        mutate(SelectedBlock);
+        _blockRevision++;
+    }
+
+    private void UpdateBlockItemField(EditorBlockItem item, Action<EditorBlockItem> mutate)
+    {
+        RecordCoalescedSnapshot($"item:{SelectedBlock?.Id}");
+        mutate(item);
+        _blockRevision++;
+    }
+
+    private void AddBlockItem(EditorBlock block)
+    {
+        RecordSnapshot();
+        _activeBlockPreset = null;
         block.Items.Add(new EditorBlockItem { Title = "New item", Value = "—", Subtitle = "Describe benefit" });
+        _blockRevision++;
+    }
 
     private void RemoveBlockItem(EditorBlock block, int idx)
     {
         if (idx >= 0 && idx < block.Items.Count)
         {
+            RecordSnapshot();
+            _activeBlockPreset = null;
             block.Items.RemoveAt(idx);
+            _blockRevision++;
         }
     }
 
     private void ApplyPalette(ColorPaletteRecord palette)
     {
+        RecordSnapshot();
         _config.BgHex = palette.BgHex;
         _config.SurfaceHex = palette.SurfaceHex;
         _config.PrimaryHex = palette.PrimaryHex;
@@ -976,11 +1645,13 @@
         _config.TextHex = palette.TextHex;
         _config.MutedHex = palette.MutedHex;
         _config.ThemeMode = palette.Theme;
+        _blockRevision++;
         Announce($"Applied {palette.Name} palette");
     }
 
     private void FlipTheme(string mode)
     {
+        RecordSnapshot();
         _config.ThemeMode = mode == "dark" ? "dark" : "light";
         if (mode == "dark")
         {
@@ -998,17 +1669,22 @@
             _config.TextHex = "#181715";
             _config.MutedHex = "#43423D";
         }
+        _blockRevision++;
     }
 
     private void UpdateHex(Action<string> setter, string? candidate, string fallback)
     {
+        RecordCoalescedSnapshot("hex");
         setter(EditorService.SanitizeHexColor(candidate, fallback));
+        _blockRevision++;
     }
 
     private void SetSpecimenImage(string path, string alt)
     {
+        RecordSnapshot();
         _config.ImagePath = path;
         _config.ImageAlt = alt;
+        _blockRevision++;
     }
 
     private void ResetToTemplateDefaults()
@@ -1019,7 +1695,9 @@
 
         if (baseDesign is not null)
         {
+            RecordSnapshot();
             LoadBaseDesign(baseDesign, preserveCurrentStyle: false);
+            _blockRevision++;
             Toasts.Show("Reset to template defaults");
             Announce("Reset to template defaults");
         }
@@ -1037,7 +1715,7 @@
     {
         var heading = _fonts.FirstOrDefault(f => string.Equals(f.Name, _config.HeadingFont, StringComparison.OrdinalIgnoreCase));
         var body = _fonts.FirstOrDefault(f => string.Equals(f.Name, _config.BodyFont, StringComparison.OrdinalIgnoreCase));
-        var html = EditorService.BuildStandaloneHtml(_designTitle, _templateKey, EffectiveExportConfig, heading, body);
+        var html = EditorService.BuildStandaloneHtml(_designTitle, _templateKey, EffectiveExportConfig, heading, body, _animations);
         var filename = EditorService.BuildSafeFileName(_designTitle, "html");
 
         _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
@@ -1139,9 +1817,11 @@
         {
             try
             {
+                await _module.InvokeVoidAsync("disposeEditorShortcuts");
                 await _module.DisposeAsync();
             }
             catch (JSDisconnectedException) { }
         }
+        _selfRef?.Dispose();
     }
 }

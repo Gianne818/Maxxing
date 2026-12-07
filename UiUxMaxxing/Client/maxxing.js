@@ -222,111 +222,111 @@ export function initHoverIcons(scopeElement) {
       if (name === "arrow-right") {
         const head = svg.querySelector('[data-part="head"]');
         const shaft = svg.querySelector('[data-part="shaft"]');
-        if (head) animate(head, { x: 3 }, { type: "spring", bounce: 0.25, duration: 0.3 });
-        if (shaft) animate(shaft, { x: 2 }, { type: "spring", bounce: 0.25, duration: 0.3 });
+        if (head) animate(head, { transform: "translateX(3px)" }, { type: "spring", bounce: 0.25, duration: 0.3 });
+        if (shaft) animate(shaft, { transform: "translateX(2px)" }, { type: "spring", bounce: 0.25, duration: 0.3 });
         return () => {
-          if (head) animate(head, { x: 0 }, { type: "spring", bounce: 0.15, duration: 0.25 });
-          if (shaft) animate(shaft, { x: 0 }, { type: "spring", bounce: 0.15, duration: 0.25 });
+          if (head) animate(head, { transform: "translateX(0px)" }, { type: "spring", bounce: 0.15, duration: 0.25 });
+          if (shaft) animate(shaft, { transform: "translateX(0px)" }, { type: "spring", bounce: 0.15, duration: 0.25 });
         };
       }
 
       if (name === "sun") {
         const rays = svg.querySelector('[data-part="rays"]');
         const core = svg.querySelector('[data-part="core"]');
-        if (rays) animate(rays, { rotate: 45 }, { type: "spring", bounce: 0.2, duration: 0.38 });
-        if (core) animate(core, { scale: 1.1 }, { type: "spring", bounce: 0.2, duration: 0.3 });
+        if (rays) animate(rays, { transform: "rotate(45deg)" }, { type: "spring", bounce: 0.2, duration: 0.38 });
+        if (core) animate(core, { transform: "scale(1.1)" }, { type: "spring", bounce: 0.2, duration: 0.3 });
         return () => {
-          if (rays) animate(rays, { rotate: 0 }, { type: "spring", bounce: 0.15, duration: 0.3 });
-          if (core) animate(core, { scale: 1 }, { type: "spring", bounce: 0.15, duration: 0.25 });
+          if (rays) animate(rays, { transform: "rotate(0deg)" }, { type: "spring", bounce: 0.15, duration: 0.3 });
+          if (core) animate(core, { transform: "scale(1)" }, { type: "spring", bounce: 0.15, duration: 0.25 });
         };
       }
 
       if (name === "moon") {
         const crescent = svg.querySelector('[data-part="crescent"]');
-        if (crescent) animate(crescent, { rotate: -14 }, { type: "spring", bounce: 0.25, duration: 0.35 });
+        if (crescent) animate(crescent, { transform: "rotate(-14deg)" }, { type: "spring", bounce: 0.25, duration: 0.35 });
         return () => {
-          if (crescent) animate(crescent, { rotate: 0 }, { type: "spring", bounce: 0.15, duration: 0.28 });
+          if (crescent) animate(crescent, { transform: "rotate(0deg)" }, { type: "spring", bounce: 0.15, duration: 0.28 });
         };
       }
 
       if (name === "heart") {
         const heart = svg.querySelector('[data-part="heart"]');
-        if (heart) animate(heart, { scale: [1, 1.2, 1] }, { duration: 0.42, ease: [0.22, 1, 0.36, 1] });
+        if (heart) animate(heart, { transform: ["scale(1)", "scale(1.2)", "scale(1)"] }, { duration: 0.42, ease: [0.22, 1, 0.36, 1] });
         return undefined;
       }
 
       if (name === "download") {
         const arrow = svg.querySelector('[data-part="arrow"]');
-        if (arrow) animate(arrow, { y: 2.5 }, { type: "spring", bounce: 0.25, duration: 0.3 });
+        if (arrow) animate(arrow, { transform: "translateY(2.5px)" }, { type: "spring", bounce: 0.25, duration: 0.3 });
         return () => {
-          if (arrow) animate(arrow, { y: 0 }, { type: "spring", bounce: 0.15, duration: 0.25 });
+          if (arrow) animate(arrow, { transform: "translateY(0px)" }, { type: "spring", bounce: 0.15, duration: 0.25 });
         };
       }
 
       if (name === "copy") {
         const front = svg.querySelector('[data-part="front"]');
-        if (front) animate(front, { x: 1.5, y: -1.5 }, { type: "spring", bounce: 0.2, duration: 0.3 });
+        if (front) animate(front, { transform: "translate(1.5px, -1.5px)" }, { type: "spring", bounce: 0.2, duration: 0.3 });
         return () => {
-          if (front) animate(front, { x: 0, y: 0 }, { type: "spring", bounce: 0.15, duration: 0.25 });
+          if (front) animate(front, { transform: "translate(0px, 0px)" }, { type: "spring", bounce: 0.15, duration: 0.25 });
         };
       }
 
       if (name === "rotate-ccw") {
         const arc = svg.querySelector('[data-part="arc"]');
-        if (arc) animate(arc, { rotate: -48 }, { type: "spring", bounce: 0.22, duration: 0.36 });
+        if (arc) animate(arc, { transform: "rotate(-48deg)" }, { type: "spring", bounce: 0.22, duration: 0.36 });
         return () => {
-          if (arc) animate(arc, { rotate: 0 }, { type: "spring", bounce: 0.15, duration: 0.28 });
+          if (arc) animate(arc, { transform: "rotate(0deg)" }, { type: "spring", bounce: 0.15, duration: 0.28 });
         };
       }
 
       if (name === "external-link") {
         const arrow = svg.querySelector('[data-part="arrow"]');
-        if (arrow) animate(arrow, { x: 2, y: -2 }, { type: "spring", bounce: 0.25, duration: 0.3 });
+        if (arrow) animate(arrow, { transform: "translate(2px, -2px)" }, { type: "spring", bounce: 0.25, duration: 0.3 });
         return () => {
-          if (arrow) animate(arrow, { x: 0, y: 0 }, { type: "spring", bounce: 0.15, duration: 0.25 });
+          if (arrow) animate(arrow, { transform: "translate(0px, 0px)" }, { type: "spring", bounce: 0.15, duration: 0.25 });
         };
       }
 
       if (name === "play" || name === "pause") {
         const part = svg.querySelector('[data-part]');
-        if (part) animate(part, { scale: 1.12 }, { type: "spring", bounce: 0.2, duration: 0.25 });
+        if (part) animate(part, { transform: "scale(1.12)" }, { type: "spring", bounce: 0.2, duration: 0.25 });
         return () => {
-          if (part) animate(part, { scale: 1 }, { type: "spring", bounce: 0.15, duration: 0.2 });
+          if (part) animate(part, { transform: "scale(1)" }, { type: "spring", bounce: 0.15, duration: 0.2 });
         };
       }
 
       if (name === "log-out") {
         const arrow = svg.querySelector('[data-part="arrow"]');
-        if (arrow) animate(arrow, { x: 2.5 }, { type: "spring", bounce: 0.25, duration: 0.28 });
+        if (arrow) animate(arrow, { transform: "translateX(2.5px)" }, { type: "spring", bounce: 0.25, duration: 0.28 });
         return () => {
-          if (arrow) animate(arrow, { x: 0 }, { type: "spring", bounce: 0.15, duration: 0.22 });
+          if (arrow) animate(arrow, { transform: "translateX(0px)" }, { type: "spring", bounce: 0.15, duration: 0.22 });
         };
       }
 
       if (name === "chevron-down") {
         const chev = svg.querySelector('[data-part="chevron"]');
-        if (chev) animate(chev, { y: 1.5 }, { type: "spring", bounce: 0.2, duration: 0.24 });
+        if (chev) animate(chev, { transform: "translateY(1.5px)" }, { type: "spring", bounce: 0.2, duration: 0.24 });
         return () => {
-          if (chev) animate(chev, { y: 0 }, { type: "spring", bounce: 0.15, duration: 0.2 });
+          if (chev) animate(chev, { transform: "translateY(0px)" }, { type: "spring", bounce: 0.15, duration: 0.2 });
         };
       }
 
       if (name === "shield" || name === "user" || name === "sparkles") {
         const part = svg.querySelector('[data-part]');
-        if (part) animate(part, { scale: 1.08 }, { type: "spring", bounce: 0.2, duration: 0.26 });
+        if (part) animate(part, { transform: "scale(1.08)" }, { type: "spring", bounce: 0.2, duration: 0.26 });
         return () => {
-          if (part) animate(part, { scale: 1 }, { type: "spring", bounce: 0.15, duration: 0.22 });
+          if (part) animate(part, { transform: "scale(1)" }, { type: "spring", bounce: 0.15, duration: 0.22 });
         };
       }
 
       if (name === "code") {
         const right = svg.querySelector('[data-part="right"]');
         const left = svg.querySelector('[data-part="left"]');
-        if (right) animate(right, { x: 1.5 }, { type: "spring", bounce: 0.2, duration: 0.26 });
-        if (left) animate(left, { x: -1.5 }, { type: "spring", bounce: 0.2, duration: 0.26 });
+        if (right) animate(right, { transform: "translateX(1.5px)" }, { type: "spring", bounce: 0.2, duration: 0.26 });
+        if (left) animate(left, { transform: "translateX(-1.5px)" }, { type: "spring", bounce: 0.2, duration: 0.26 });
         return () => {
-          if (right) animate(right, { x: 0 }, { type: "spring", bounce: 0.15, duration: 0.22 });
-          if (left) animate(left, { x: 0 }, { type: "spring", bounce: 0.15, duration: 0.22 });
+          if (right) animate(right, { transform: "translateX(0px)" }, { type: "spring", bounce: 0.15, duration: 0.22 });
+          if (left) animate(left, { transform: "translateX(0px)" }, { type: "spring", bounce: 0.15, duration: 0.22 });
         };
       }
 
@@ -426,7 +426,7 @@ export function initLandingMotion(rootElement, dotNetRef) {
   }
 
   // 2. Staggered section & fragment reveals via Motion inView + CSS .is-in fallback
-  const revealEls = [...rootElement.querySelectorAll("[data-reveal], [data-reveal-single]")];
+  const revealEls = [...rootElement.querySelectorAll("[data-reveal]:not(.is-in):not([data-reveal-bound]), [data-reveal-single]:not(.is-in):not([data-reveal-bound])")];
   if ("IntersectionObserver" in window && revealEls.length) {
     const io = new IntersectionObserver(
       (entries) => {
@@ -438,7 +438,10 @@ export function initLandingMotion(rootElement, dotNetRef) {
       },
       { rootMargin: "0px 0px -8% 0px", threshold: 0.05 }
     );
-    revealEls.forEach((el) => io.observe(el));
+    revealEls.forEach((el) => {
+      el.dataset.revealBound = "1";
+      io.observe(el);
+    });
     activeCleanups.push(() => io.disconnect());
   } else {
     revealEls.forEach((el) => el.classList.add("is-in"));
@@ -842,11 +845,11 @@ export function initDynamicMotionStage(root, demoKey, speed = 1) {
       if (!pill || !target) return;
       const x = target.offsetLeft - 4;
       const w = target.offsetWidth;
+      pill.style.width = `${w}px`;
       if (reduced || instant) {
-        pill.style.width = `${w}px`;
         pill.style.transform = `translateX(${x}px)`;
       } else {
-        animate(pill, { x, width: w }, { type: "spring", bounce: 0.16, duration: 0.34 * durScale });
+        animate(pill, { transform: `translateX(${x}px)` }, { type: "spring", bounce: 0.16, duration: 0.34 * durScale });
       }
       tabs.forEach((t) => t.setAttribute("aria-selected", t === target ? "true" : "false"));
     };
@@ -1050,6 +1053,160 @@ export function replayDynamicMotion(root, demoKey, speed = 1) {
       const toggle = root.querySelector('[data-dyn="pill-toggle"]');
       if (toggle) toggle.click();
       break;
+    }
+  }
+}
+
+// ── Editor Undo/Redo Keyboard Shortcuts ────────────────────────────────────
+let editorShortcutController = null;
+
+export function disposeEditorShortcuts() {
+  if (editorShortcutController) {
+    editorShortcutController.abort();
+    editorShortcutController = null;
+  }
+}
+
+export function initEditorShortcuts(dotNetRef) {
+  disposeEditorShortcuts();
+  if (!dotNetRef) return;
+
+  editorShortcutController = new AbortController();
+  const { signal } = editorShortcutController;
+
+  window.addEventListener("keydown", (e) => {
+    if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+    const tag = e.target?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.target?.isContentEditable) {
+      return;
+    }
+
+    const key = e.key.toLowerCase();
+    if (key === "z" && !e.shiftKey) {
+      e.preventDefault();
+      dotNetRef.invokeMethodAsync("OnUndoShortcut").catch(() => {});
+    } else if ((key === "z" && e.shiftKey) || key === "y") {
+      e.preventDefault();
+      dotNetRef.invokeMethodAsync("OnRedoShortcut").catch(() => {});
+    }
+  }, { signal });
+}
+
+// ── Editor Live Motion Preview ─────────────────────────────────────────────
+function runEditorPreset(el, presetKey, delay = 0) {
+  if (!el || !presetKey || presetKey === "none") return;
+
+  switch (presetKey) {
+    case "fade-rise":
+    case "modal-rise":
+    case "toast-settle":
+    case "toast-stack":
+      animate(el, { y: [14, 0], opacity: [0.25, 1] }, { duration: 0.42, delay, ease: [0.22, 1, 0.36, 1] });
+      break;
+    case "sheet-snap":
+      animate(el, { y: [22, 0], opacity: [0.4, 1] }, { duration: 0.44, delay, ease: [0.32, 0.72, 0, 1] });
+      break;
+    case "spring-lift":
+    case "spring-card":
+    case "spring-card-lift":
+      animate(el, { y: [0, -7, 0], scale: [1, 1.025, 1] }, { type: "spring", bounce: 0.24, duration: 0.48, delay });
+      break;
+    case "shutter-reveal":
+    case "shutter-clip":
+      animate(el, { clipPath: ["inset(0 0 100% 0)", "inset(0 0 0% 0)"], opacity: [0.35, 1] }, { duration: 0.52, delay, ease: [0.76, 0, 0.24, 1] });
+      break;
+    case "stagger-cascade":
+    case "kinetic-word-reveal":
+    case "expanding-stack": {
+      const children = [...el.querySelectorAll(".blk-card, .tpl-metric, .tpl-tier, .blk-actions > *")];
+      if (children.length > 0) {
+        animate(children, { y: [12, 0], opacity: [0.25, 1] }, { delay: stagger(0.05, { startDelay: delay }), duration: 0.4, ease: [0.22, 1, 0.36, 1] });
+      } else {
+        animate(el, { y: [14, 0], opacity: [0.25, 1] }, { duration: 0.4, delay, ease: [0.22, 1, 0.36, 1] });
+      }
+      break;
+    }
+    case "magnetic-cta":
+    case "magnetic-pill":
+    case "magnetic-nudge":
+      animate(el, { x: [0, 8, -3, 0], scale: [1, 1.03, 1] }, { type: "spring", bounce: 0.25, duration: 0.46, delay });
+      break;
+    case "tilt-hover":
+    case "tilt-card-3d":
+      animate(el, { rotateX: [0, -6, 4, 0], rotateY: [0, 8, -5, 0] }, { duration: 0.62, delay, ease: [0.22, 1, 0.36, 1] });
+      break;
+    case "press-detent":
+      animate(el, { scale: [1, 0.96, 1] }, { type: "spring", bounce: 0.2, duration: 0.32, delay });
+      break;
+    case "tab-slide":
+    case "pill-tab-glide":
+    case "morphing-tabs":
+    case "toggle-detent":
+      animate(el, { x: [0, 12, 0] }, { type: "spring", bounce: 0.2, duration: 0.44, delay });
+      break;
+    case "magnification-dock":
+      animate(el, { scale: [1, 1.08, 1], y: [0, -5, 0] }, { type: "spring", bounce: 0.22, duration: 0.44, delay });
+      break;
+    case "rolling-counter":
+      animate(el, { y: [10, 0], opacity: [0.35, 1] }, { type: "spring", bounce: 0.14, duration: 0.36, delay });
+      break;
+    case "morphing-command-pill":
+      animate(el, { scale: [0.96, 1.02, 1], opacity: [0.5, 1] }, { type: "spring", bounce: 0.18, duration: 0.4, delay });
+      break;
+    case "refresh-orb":
+      animate(el, { scale: [0.94, 1.04, 1], rotate: [0, 6, 0] }, { duration: 0.5, delay, ease: [0.22, 1, 0.36, 1] });
+      break;
+    case "skeleton-shimmer":
+      animate(el, { opacity: [0.45, 1, 0.72, 1] }, { duration: 0.72, delay, ease: [0.4, 0, 0.2, 1] });
+      break;
+    default:
+      playMotionDemo(el, presetKey, 1);
+      break;
+  }
+}
+
+export function playEditorTargetMotion(canvasId, targetKey, demoKey) {
+  if (prefersReducedMotion() || !demoKey || demoKey === "none") return;
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const target = targetKey
+    ? canvas.querySelector(`[data-anim-target="${CSS.escape(targetKey)}"]`)
+    : canvas;
+  if (target) {
+    runEditorPreset(target, demoKey, 0);
+  }
+}
+
+export function playEditorMotionPreview(canvasId, pageAnimKey = "none") {
+  if (prefersReducedMotion()) return;
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+
+  const animatedNodes = [...canvas.querySelectorAll("[data-anim-key]")];
+  let offset = 0;
+  let ranAny = false;
+
+  for (const node of animatedNodes) {
+    const key = node.dataset.animKey;
+    if (key && key !== "none") {
+      runEditorPreset(node, key, offset);
+      offset += 0.055;
+      ranAny = true;
+    }
+  }
+
+  if (pageAnimKey && pageAnimKey !== "none") {
+    const blocks = [...canvas.querySelectorAll("[data-block-anim]")];
+    if (blocks.length > 0) {
+      for (const block of blocks) {
+        if (!block.dataset.animKey || block.dataset.animKey === "none") {
+          runEditorPreset(block, pageAnimKey, offset);
+          offset += 0.055;
+          ranAny = true;
+        }
+      }
+    } else if (!ranAny) {
+      runEditorPreset(canvas, pageAnimKey, 0);
     }
   }
 }

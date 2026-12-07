@@ -7,6 +7,7 @@
 @if (UseWorkspaceShell)
 {
     <div class="app-root workspace-shell">
+        <a class="skip-link" href="#main-content">Skip to main content</a>
         <AppSidebar />
         <main id="main-content" class="workspace-main">
             @Body
@@ -19,6 +20,7 @@
 else
 {
     <div class="app-root">
+        <a class="skip-link" href="#main-content">Skip to main content</a>
         <TopNav />
         <main id="main-content">
             @Body

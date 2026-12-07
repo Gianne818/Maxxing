@@ -57,6 +57,15 @@ public sealed class DesignConfig
     [JsonPropertyName("imageAlt")]
     public string? ImageAlt { get; set; }
 
+    [JsonPropertyName("animationKey")]
+    public string AnimationKey { get; set; } = "none";
+
+    [JsonPropertyName("headingAnimationKey")]
+    public string HeadingAnimationKey { get; set; } = "none";
+
+    [JsonPropertyName("ctaAnimationKey")]
+    public string CtaAnimationKey { get; set; } = "none";
+
     [JsonPropertyName("blocks")]
     public List<EditorBlock> Blocks { get; set; } = [];
 }
@@ -71,6 +80,9 @@ public sealed class EditorBlockItem
 
     [JsonPropertyName("subtitle")]
     public string Subtitle { get; set; } = string.Empty;
+
+    [JsonPropertyName("animationKey")]
+    public string AnimationKey { get; set; } = "none";
 }
 
 public sealed class EditorBlock
@@ -99,8 +111,150 @@ public sealed class EditorBlock
     [JsonPropertyName("secondaryCta")]
     public string SecondaryCta { get; set; } = string.Empty;
 
+    [JsonPropertyName("animationKey")]
+    public string AnimationKey { get; set; } = "none";
+
+    [JsonPropertyName("headingAnimationKey")]
+    public string HeadingAnimationKey { get; set; } = "none";
+
+    [JsonPropertyName("ctaAnimationKey")]
+    public string CtaAnimationKey { get; set; } = "none";
+
     [JsonPropertyName("items")]
     public List<EditorBlockItem> Items { get; set; } = [];
+}
+
+public sealed record EditorAnimationOption(
+    string Key,
+    string Title,
+    string Group,
+    string TriggerType,
+    string Description,
+    string CssSnippet);
+
+public static class EditorMotionPresets
+{
+    public static IReadOnlyList<(string Key, string Label, string Hint)> All { get; } =
+    [
+        ("none", "None", "Static, no motion"),
+        ("fade-rise", "Fade Rise", "Crisp ease-out entrance"),
+        ("spring-lift", "Spring Lift", "Hover lift with spring settle"),
+        ("shutter-reveal", "Shutter Reveal", "Clip-path vertical unveil"),
+        ("stagger-cascade", "Stagger Cascade", "Sequential child reveal"),
+        ("magnetic-cta", "Magnetic CTA", "Tactile hover & press detent"),
+        ("tilt-hover", "3D Tilt Hover", "Subtle perspective tilt"),
+        ("press-detent", "Press Detent", "Instant 0.97 press scale")
+    ];
+
+    public static string Normalize(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            return "none";
+        }
+
+        var trimmed = key.Trim().ToLowerInvariant();
+        if (trimmed == "none")
+        {
+            return "none";
+        }
+
+        // Preserve valid slug/demo keys from Supabase Core Motion or Dynamic Motion library
+        var safe = new System.Text.StringBuilder(trimmed.Length);
+        foreach (var ch in trimmed)
+        {
+            if (char.IsLetterOrDigit(ch) || ch == '-' || ch == '_')
+            {
+                safe.Append(ch);
+            }
+        }
+
+        return safe.Length == 0 ? "none" : safe.ToString();
+    }
+
+    public static IReadOnlyList<EditorAnimationOption> BuildLibraryOptions(IReadOnlyList<AnimationRecord>? coreAnimations)
+    {
+        var list = new List<EditorAnimationOption>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        if (coreAnimations is not null)
+        {
+            foreach (var anim in coreAnimations)
+            {
+                var key = Normalize(anim.DemoKey);
+                if (key == "none" || !seen.Add(key))
+                {
+                    continue;
+                }
+
+                list.Add(new EditorAnimationOption(
+                    Key: key,
+                    Title: anim.Title,
+                    Group: "Core Motion",
+                    TriggerType: anim.TriggerType,
+                    Description: anim.Description,
+                    CssSnippet: anim.CssSnippet));
+            }
+        }
+
+        foreach (var dyn in DynamicMotionCatalog.All)
+        {
+            var key = Normalize(dyn.DemoKey);
+            if (key == "none" || !seen.Add(key))
+            {
+                continue;
+            }
+
+            list.Add(new EditorAnimationOption(
+                Key: key,
+                Title: dyn.Title,
+                Group: "Dynamic Motion",
+                TriggerType: dyn.TriggerType,
+                Description: dyn.Description,
+                CssSnippet: dyn.CssSnippet));
+        }
+
+        return list;
+    }
+
+    public static EditorAnimationOption? FindOption(string? key, IReadOnlyList<AnimationRecord>? coreAnimations = null)
+    {
+        var normalized = Normalize(key);
+        if (normalized == "none")
+        {
+            return null;
+        }
+
+        var fromLib = BuildLibraryOptions(coreAnimations)
+            .FirstOrDefault(o => string.Equals(o.Key, normalized, StringComparison.OrdinalIgnoreCase));
+        if (fromLib is not null)
+        {
+            return fromLib;
+        }
+
+        var preset = All.FirstOrDefault(p => string.Equals(p.Key, normalized, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrEmpty(preset.Key))
+        {
+            return new EditorAnimationOption(
+                Key: preset.Key,
+                Title: preset.Label,
+                Group: "Core Motion",
+                TriggerType: "hover",
+                Description: preset.Hint,
+                CssSnippet: string.Empty);
+        }
+
+        return new EditorAnimationOption(
+            Key: normalized,
+            Title: normalized,
+            Group: "Library Motion",
+            TriggerType: "hover",
+            Description: $"Library motion `{normalized}`",
+            CssSnippet: string.Empty);
+    }
+
+    public static string GetLabel(string? key, IReadOnlyList<AnimationRecord>? coreAnimations = null) =>
+        FindOption(key, coreAnimations)?.Title ?? "None";
 }
 
 public static class EditorBlockFactory

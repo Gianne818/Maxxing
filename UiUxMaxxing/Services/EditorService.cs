@@ -45,6 +45,9 @@ public sealed partial class EditorService
         ThemeMode = string.Equals(src.ThemeMode, "dark", StringComparison.OrdinalIgnoreCase) ? "dark" : "light",
         ImagePath = src.ImagePath,
         ImageAlt = src.ImageAlt,
+        AnimationKey = EditorMotionPresets.Normalize(src.AnimationKey),
+        HeadingAnimationKey = EditorMotionPresets.Normalize(src.HeadingAnimationKey),
+        CtaAnimationKey = EditorMotionPresets.Normalize(src.CtaAnimationKey),
         Blocks = src.Blocks
             .Select(b => new EditorBlock
             {
@@ -56,12 +59,16 @@ public sealed partial class EditorService
                 Body = b.Body ?? string.Empty,
                 PrimaryCta = b.PrimaryCta ?? string.Empty,
                 SecondaryCta = b.SecondaryCta ?? string.Empty,
+                AnimationKey = EditorMotionPresets.Normalize(b.AnimationKey),
+                HeadingAnimationKey = EditorMotionPresets.Normalize(b.HeadingAnimationKey),
+                CtaAnimationKey = EditorMotionPresets.Normalize(b.CtaAnimationKey),
                 Items = (b.Items ?? [])
                     .Select(it => new EditorBlockItem
                     {
                         Title = it.Title ?? string.Empty,
                         Value = it.Value ?? string.Empty,
-                        Subtitle = it.Subtitle ?? string.Empty
+                        Subtitle = it.Subtitle ?? string.Empty,
+                        AnimationKey = EditorMotionPresets.Normalize(it.AnimationKey)
                     })
                     .ToList()
             })
@@ -201,7 +208,8 @@ public sealed partial class EditorService
         string templateKey,
         DesignConfig rawConfig,
         FontRecord? headingFont,
-        FontRecord? bodyFont)
+        FontRecord? bodyFont,
+        IReadOnlyList<AnimationRecord>? animations = null)
     {
         var c = CloneConfig(rawConfig);
         var headingCss = !string.IsNullOrWhiteSpace(headingFont?.Family)
@@ -261,18 +269,47 @@ public sealed partial class EditorService
         sb.AppendLine("    .card { background: var(--ui-surface); padding: 18px; border-radius: var(--ui-radius); }");
         sb.AppendLine("    .muted { color: var(--ui-muted); font-size: 13px; }");
         sb.AppendLine("    .num { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 6px; }");
+        var usedAnimKeys = CollectUsedAnimationKeys(c);
+        if (usedAnimKeys.Count > 0)
+        {
+            sb.AppendLine("    @keyframes mx-fade-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }");
+            sb.AppendLine("    @keyframes mx-shutter { from { opacity: 0.35; clip-path: inset(0 0 100% 0); } to { opacity: 1; clip-path: inset(0 0 0% 0); } }");
+            sb.AppendLine("    [data-anim=\"fade-rise\"], [data-anim=\"modal-rise\"], [data-anim=\"toast-settle\"], [data-anim=\"stagger-cascade\"], [data-anim=\"kinetic-word-reveal\"] { animation: mx-fade-rise 420ms cubic-bezier(0.22, 1, 0.36, 1) both; }");
+            sb.AppendLine("    [data-anim=\"shutter-reveal\"], [data-anim=\"shutter-clip\"] { animation: mx-shutter 520ms cubic-bezier(0.76, 0, 0.24, 1) both; }");
+            sb.AppendLine("    [data-anim=\"spring-lift\"], [data-anim=\"spring-card\"], [data-anim=\"spring-card-lift\"] { transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1); }");
+            sb.AppendLine("    [data-anim=\"spring-lift\"]:hover, [data-anim=\"spring-card\"]:hover, [data-anim=\"spring-card-lift\"]:hover { transform: translateY(-4px) scale(1.015); }");
+            sb.AppendLine("    [data-anim=\"magnetic-cta\"], [data-anim=\"magnetic-pill\"], [data-anim=\"magnetic-nudge\"], [data-anim=\"press-detent\"] { transition: transform 140ms ease-out; }");
+            sb.AppendLine("    [data-anim=\"magnetic-cta\"]:hover, [data-anim=\"magnetic-pill\"]:hover, [data-anim=\"magnetic-nudge\"]:hover { transform: translateY(-2px) scale(1.02); }");
+            sb.AppendLine("    [data-anim=\"press-detent\"]:active, [data-anim=\"magnetic-cta\"]:active, [data-anim=\"magnetic-pill\"]:active { transform: scale(0.97); }");
+            sb.AppendLine("    [data-anim=\"tilt-hover\"], [data-anim=\"tilt-card-3d\"] { transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1); }");
+            sb.AppendLine("    [data-anim=\"tilt-hover\"]:hover, [data-anim=\"tilt-card-3d\"]:hover { transform: perspective(700px) rotateX(-3deg) rotateY(4deg); }");
+            foreach (var key in usedAnimKeys)
+            {
+                var opt = EditorMotionPresets.FindOption(key, animations);
+                if (opt is not null && !string.IsNullOrWhiteSpace(opt.CssSnippet))
+                {
+                    var safeCss = opt.CssSnippet.Replace("</style", "<\\/style", StringComparison.OrdinalIgnoreCase);
+                    sb.AppendLine($"    /* Library animation: {opt.Title} ({opt.Key}) */");
+                    sb.AppendLine(safeCss);
+                }
+            }
+            sb.AppendLine("    @media (prefers-reduced-motion: reduce) { [data-anim] { animation: none !important; transition: none !important; transform: none !important; } }");
+        }
         sb.AppendLine("  </style>");
         sb.AppendLine("</head>");
         sb.AppendLine("<body>");
-        sb.AppendLine("  <main class=\"stage\">");
+        var stageAnimAttr = c.Blocks.Count == 0 && c.AnimationKey != "none" ? $" data-anim=\"{c.AnimationKey}\"" : string.Empty;
+        sb.AppendLine($"  <main class=\"stage\"{stageAnimAttr}>");
         if (c.Blocks.Count > 0)
         {
             AppendComposedBlocksHtml(sb, c);
         }
         else
         {
+            var headingAnimAttr = c.HeadingAnimationKey != "none" ? $" data-anim=\"{c.HeadingAnimationKey}\"" : string.Empty;
+            var ctaAnimAttr = c.CtaAnimationKey != "none" ? $" data-anim=\"{c.CtaAnimationKey}\"" : string.Empty;
             sb.AppendLine($"    <header class=\"topbar\"><span><span class=\"dot\"></span>{brand}</span><span class=\"muted\">{WebUtility.HtmlEncode(c.HeadingFont)}</span></header>");
-            sb.AppendLine($"    <h1>{headline}</h1>");
+            sb.AppendLine($"    <h1{headingAnimAttr}>{headline}</h1>");
             if (!string.IsNullOrEmpty(subheadline))
             {
                 sb.AppendLine($"    <p class=\"sub\">{subheadline}</p>");
@@ -291,13 +328,13 @@ public sealed partial class EditorService
                 case "tiered-pricing":
                     sb.AppendLine("    <section class=\"grid-3\">");
                     sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Solo</div><div class=\"num\">$0</div></div>");
-                    sb.AppendLine($"      <div class=\"card\" style=\"background: var(--ui-primary); color: var(--ui-bg);\"><div>Studio</div><div class=\"num\">$19</div><div style=\"margin-top:12px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div></div>");
+                    sb.AppendLine($"      <div class=\"card\" style=\"background: var(--ui-primary); color: var(--ui-bg);\"><div>Studio</div><div class=\"num\">$19</div><div style=\"margin-top:12px;\"><a class=\"btn-accent\"{ctaAnimAttr} href=\"#\">{primaryCta}</a></div></div>");
                     sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Agency</div><div class=\"num\">$49</div></div>");
                     sb.AppendLine("    </section>");
                     break;
 
                 case "mobile-wallet":
-                    sb.AppendLine($"    <div class=\"card\" style=\"background: var(--ui-primary); color: var(--ui-bg);\"><div class=\"muted\" style=\"color: inherit; opacity: .78;\">Available balance</div><div class=\"num\">$12,480.50</div><div style=\"margin-top:14px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div></div>");
+                    sb.AppendLine($"    <div class=\"card\" style=\"background: var(--ui-primary); color: var(--ui-bg);\"><div class=\"muted\" style=\"color: inherit; opacity: .78;\">Available balance</div><div class=\"num\">$12,480.50</div><div style=\"margin-top:14px;\"><a class=\"btn-accent\"{ctaAnimAttr} href=\"#\">{primaryCta}</a></div></div>");
                     break;
 
                 case "kanban-sprint":
@@ -317,7 +354,7 @@ public sealed partial class EditorService
 
                 case "bento-feature-grid":
                     sb.AppendLine("    <section class=\"grid-3\">");
-                    sb.AppendLine($"      <div class=\"card\"><div class=\"muted\">SYSTEM</div><div class=\"num\">20 Plates</div><div style=\"margin-top:12px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div></div>");
+                    sb.AppendLine($"      <div class=\"card\"><div class=\"muted\">SYSTEM</div><div class=\"num\">20 Plates</div><div style=\"margin-top:12px;\"><a class=\"btn-accent\"{ctaAnimAttr} href=\"#\">{primaryCta}</a></div></div>");
                     sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Fonts</div><div class=\"num\">28</div></div>");
                     sb.AppendLine("      <div class=\"card\"><div class=\"muted\">WCAG</div><div class=\"num\">AAA</div></div>");
                     sb.AppendLine("    </section>");
@@ -325,11 +362,11 @@ public sealed partial class EditorService
 
                 case "settings-billing":
                     sb.AppendLine("    <div class=\"card\"><div class=\"muted\">Monthly export quota</div><div class=\"num\">32 / 100 GB</div></div>");
-                    sb.AppendLine($"    <div class=\"actions\" style=\"margin-top:18px;\"><a class=\"btn-main\" href=\"#\">{primaryCta}</a><a class=\"btn-alt\" href=\"#\">{secondaryCta}</a></div>");
+                    sb.AppendLine($"    <div class=\"actions\" style=\"margin-top:18px;\"><a class=\"btn-main\"{ctaAnimAttr} href=\"#\">{primaryCta}</a><a class=\"btn-alt\"{ctaAnimAttr} href=\"#\">{secondaryCta}</a></div>");
                     break;
 
                 case "brutalist-event":
-                    sb.AppendLine($"    <div class=\"card\" style=\"border: 2px solid var(--ui-primary); box-shadow: 4px 4px 0 var(--ui-primary);\"><div class=\"muted\">NOV 29 · ADMIT ONE #048</div><div style=\"margin-top:14px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div></div>");
+                    sb.AppendLine($"    <div class=\"card\" style=\"border: 2px solid var(--ui-primary); box-shadow: 4px 4px 0 var(--ui-primary);\"><div class=\"muted\">NOV 29 · ADMIT ONE #048</div><div style=\"margin-top:14px;\"><a class=\"btn-accent\"{ctaAnimAttr} href=\"#\">{primaryCta}</a></div></div>");
                     break;
 
                 case "terminal-cli":
@@ -358,7 +395,7 @@ public sealed partial class EditorService
 
                 case "mobile-recipe-step":
                     sb.AppendLine("    <div class=\"card\"><div class=\"muted\">STEP 02 / 05</div><div class=\"num\">08:30</div></div>");
-                    sb.AppendLine($"    <div class=\"actions\" style=\"margin-top:18px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div>");
+                    sb.AppendLine($"    <div class=\"actions\" style=\"margin-top:18px;\"><a class=\"btn-accent\"{ctaAnimAttr} href=\"#\">{primaryCta}</a></div>");
                     break;
 
                 case "mobile-fitness":
@@ -366,13 +403,13 @@ public sealed partial class EditorService
                     sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Readiness</div><div class=\"num\">92%</div></div>");
                     sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Distance</div><div class=\"num\">42.5 km</div></div>");
                     sb.AppendLine("    </section>");
-                    sb.AppendLine($"    <div class=\"actions\" style=\"margin-top:18px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div>");
+                    sb.AppendLine($"    <div class=\"actions\" style=\"margin-top:18px;\"><a class=\"btn-accent\"{ctaAnimAttr} href=\"#\">{primaryCta}</a></div>");
                     break;
 
                 default:
                     sb.AppendLine("    <div class=\"actions\">");
-                    sb.AppendLine($"      <a class=\"btn-main\" href=\"#\">{primaryCta}</a>");
-                    sb.AppendLine($"      <a class=\"btn-alt\" href=\"#\">{secondaryCta}</a>");
+                    sb.AppendLine($"      <a class=\"btn-main\"{ctaAnimAttr} href=\"#\">{primaryCta}</a>");
+                    sb.AppendLine($"      <a class=\"btn-alt\"{ctaAnimAttr} href=\"#\">{secondaryCta}</a>");
                     sb.AppendLine("    </div>");
                     break;
             }
@@ -384,6 +421,32 @@ public sealed partial class EditorService
         return sb.ToString();
     }
 
+    private static List<string> CollectUsedAnimationKeys(DesignConfig c)
+    {
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Add(string? k)
+        {
+            var n = EditorMotionPresets.Normalize(k);
+            if (n != "none") keys.Add(n);
+        }
+
+        Add(c.AnimationKey);
+        Add(c.HeadingAnimationKey);
+        Add(c.CtaAnimationKey);
+        foreach (var b in c.Blocks)
+        {
+            Add(b.AnimationKey);
+            Add(b.HeadingAnimationKey);
+            Add(b.CtaAnimationKey);
+            foreach (var it in b.Items)
+            {
+                Add(it.AnimationKey);
+            }
+        }
+
+        return keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
     private static void AppendComposedBlocksHtml(StringBuilder sb, DesignConfig c)
     {
         foreach (var block in c.Blocks)
@@ -393,32 +456,37 @@ public sealed partial class EditorService
             var body = WebUtility.HtmlEncode(block.Body);
             var cta1 = WebUtility.HtmlEncode(block.PrimaryCta);
             var cta2 = WebUtility.HtmlEncode(block.SecondaryCta);
+            var resolvedAnim = block.AnimationKey != "none" ? block.AnimationKey : c.AnimationKey;
+            var animAttr = resolvedAnim != "none" ? $" data-anim=\"{resolvedAnim}\"" : string.Empty;
+            var headingAnimAttr = block.HeadingAnimationKey != "none" ? $" data-anim=\"{block.HeadingAnimationKey}\"" : string.Empty;
+            var ctaAnimAttr = block.CtaAnimationKey != "none" ? $" data-anim=\"{block.CtaAnimationKey}\"" : string.Empty;
 
             switch (block.Type)
             {
                 case "navbar":
-                    sb.AppendLine("    <header class=\"topbar\">");
-                    sb.AppendLine($"      <span><span class=\"dot\"></span>{heading}</span>");
+                    sb.AppendLine($"    <header class=\"topbar\"{animAttr}>");
+                    sb.AppendLine($"      <span{headingAnimAttr}><span class=\"dot\"></span>{heading}</span>");
                     sb.Append("      <nav style=\"display:flex;gap:14px;align-items:center;\">");
                     foreach (var it in block.Items)
                     {
-                        sb.Append($"<a class=\"muted\" style=\"text-decoration:none;\" href=\"#\">{WebUtility.HtmlEncode(it.Title)}</a>");
+                        var itemAnimAttr = it.AnimationKey != "none" ? $" data-anim=\"{it.AnimationKey}\"" : string.Empty;
+                        sb.Append($"<a class=\"muted\"{itemAnimAttr} style=\"text-decoration:none;display:inline-block;\" href=\"#\">{WebUtility.HtmlEncode(it.Title)}</a>");
                     }
                     if (!string.IsNullOrWhiteSpace(block.PrimaryCta))
                     {
-                        sb.Append($"<a class=\"btn-main\" style=\"padding:7px 14px;\" href=\"#\">{cta1}</a>");
+                        sb.Append($"<a class=\"btn-main\"{ctaAnimAttr} style=\"padding:7px 14px;\" href=\"#\">{cta1}</a>");
                     }
                     sb.AppendLine("</nav>");
                     sb.AppendLine("    </header>");
                     break;
 
                 case "hero":
-                    sb.AppendLine($"    <section style=\"padding: 20px 0; text-align: {(block.Variant == "centered" ? "center" : "left")};\">");
+                    sb.AppendLine($"    <section{animAttr} style=\"padding: 20px 0; text-align: {(block.Variant == "centered" ? "center" : "left")};\">");
                     if (!string.IsNullOrWhiteSpace(block.Eyebrow))
                     {
                         sb.AppendLine($"      <p style=\"color: var(--ui-accent); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em;\">{eyebrow}</p>");
                     }
-                    sb.AppendLine($"      <h1>{heading}</h1>");
+                    sb.AppendLine($"      <h1{headingAnimAttr}>{heading}</h1>");
                     if (!string.IsNullOrWhiteSpace(block.Body))
                     {
                         sb.AppendLine($"      <p class=\"sub\" style=\"{(block.Variant == "centered" ? "margin-left:auto;margin-right:auto;" : string.Empty)}\">{body}</p>");
@@ -426,11 +494,11 @@ public sealed partial class EditorService
                     sb.AppendLine($"      <div class=\"actions\" style=\"justify-content: {(block.Variant == "centered" ? "center" : "flex-start")};\">");
                     if (!string.IsNullOrWhiteSpace(block.PrimaryCta))
                     {
-                        sb.AppendLine($"        <a class=\"btn-main\" href=\"#\">{cta1}</a>");
+                        sb.AppendLine($"        <a class=\"btn-main\"{ctaAnimAttr} href=\"#\">{cta1}</a>");
                     }
                     if (!string.IsNullOrWhiteSpace(block.SecondaryCta))
                     {
-                        sb.AppendLine($"        <a class=\"btn-alt\" href=\"#\">{cta2}</a>");
+                        sb.AppendLine($"        <a class=\"btn-alt\"{ctaAnimAttr} href=\"#\">{cta2}</a>");
                     }
                     sb.AppendLine("      </div>");
                     sb.AppendLine("    </section>");
@@ -438,47 +506,66 @@ public sealed partial class EditorService
 
                 case "cta":
                     var accentBg = block.Variant == "accent";
-                    sb.AppendLine($"    <section class=\"card\" style=\"margin-top: 22px; background: {(accentBg ? "var(--ui-primary)" : "var(--ui-surface)")}; color: {(accentBg ? "var(--ui-bg)" : "var(--ui-text)")}; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:16px;\">");
+                    sb.AppendLine($"    <section{animAttr} class=\"card\" style=\"margin-top: 22px; background: {(accentBg ? "var(--ui-primary)" : "var(--ui-surface)")}; color: {(accentBg ? "var(--ui-bg)" : "var(--ui-text)")}; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:16px;\">");
                     sb.AppendLine("      <div>");
                     if (!string.IsNullOrWhiteSpace(block.Eyebrow))
                     {
                         sb.AppendLine($"        <div style=\"color: var(--ui-accent); font-size: 12px; font-weight: 700; text-transform: uppercase;\">{eyebrow}</div>");
                     }
-                    sb.AppendLine($"        <h2 style=\"margin:4px 0 6px; font-family: var(--ui-font-display);\">{heading}</h2>");
+                    sb.AppendLine($"        <h2{headingAnimAttr} style=\"margin:4px 0 6px; font-family: var(--ui-font-display);\">{heading}</h2>");
                     if (!string.IsNullOrWhiteSpace(block.Body))
                     {
                         sb.AppendLine($"        <p style=\"margin:0; opacity:.85;\">{body}</p>");
                     }
                     sb.AppendLine("      </div>");
-                    if (!string.IsNullOrWhiteSpace(block.PrimaryCta))
+                    if (!string.IsNullOrWhiteSpace(block.PrimaryCta) || !string.IsNullOrWhiteSpace(block.SecondaryCta))
                     {
-                        sb.AppendLine($"      <a class=\"btn-accent\" href=\"#\">{cta1}</a>");
+                        sb.AppendLine("      <div class=\"actions\" style=\"margin-bottom:0;\">");
+                        if (!string.IsNullOrWhiteSpace(block.PrimaryCta))
+                        {
+                            sb.AppendLine($"        <a class=\"btn-accent\"{ctaAnimAttr} href=\"#\">{cta1}</a>");
+                        }
+                        if (!string.IsNullOrWhiteSpace(block.SecondaryCta))
+                        {
+                            sb.AppendLine($"        <a class=\"btn-alt\"{ctaAnimAttr} href=\"#\">{cta2}</a>");
+                        }
+                        sb.AppendLine("      </div>");
                     }
                     sb.AppendLine("    </section>");
                     break;
 
                 case "footer":
-                    sb.AppendLine("    <footer class=\"topbar\" style=\"margin-top: 28px; padding-top: 16px; border-top: 1px solid rgba(127,127,127,0.18); border-bottom: 0;\">");
-                    sb.AppendLine($"      <span><strong>{heading}</strong> <span class=\"muted\">{body}</span></span>");
+                    sb.AppendLine($"    <footer class=\"topbar\"{animAttr} style=\"margin-top: 28px; padding-top: 16px; border-top: 1px solid rgba(127,127,127,0.18); border-bottom: 0;\">");
+                    sb.AppendLine($"      <span><strong{headingAnimAttr}>{heading}</strong> <span class=\"muted\">{body}</span></span>");
                     sb.Append("      <span style=\"display:flex;gap:12px;\">");
                     foreach (var it in block.Items)
                     {
-                        sb.Append($"<a class=\"muted\" style=\"text-decoration:none;\" href=\"#\">{WebUtility.HtmlEncode(it.Title)}</a>");
+                        var itemAnimAttr = it.AnimationKey != "none" ? $" data-anim=\"{it.AnimationKey}\"" : string.Empty;
+                        sb.Append($"<a class=\"muted\"{itemAnimAttr} style=\"text-decoration:none;display:inline-block;\" href=\"#\">{WebUtility.HtmlEncode(it.Title)}</a>");
                     }
                     sb.AppendLine("</span>");
                     sb.AppendLine("    </footer>");
                     break;
 
                 default:
-                    sb.AppendLine("    <section style=\"margin-top: 22px;\">");
+                    sb.AppendLine($"    <section{animAttr} style=\"margin-top: 22px;\">");
+                    if (!string.IsNullOrWhiteSpace(block.Eyebrow))
+                    {
+                        sb.AppendLine($"      <p style=\"color: var(--ui-accent); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 6px;\">{eyebrow}</p>");
+                    }
                     if (!string.IsNullOrWhiteSpace(block.Heading))
                     {
-                        sb.AppendLine($"      <h2 style=\"font-family: var(--ui-font-display); margin: 0 0 12px;\">{heading}</h2>");
+                        sb.AppendLine($"      <h2{headingAnimAttr} style=\"font-family: var(--ui-font-display); margin: 0 0 12px;\">{heading}</h2>");
+                    }
+                    if (!string.IsNullOrWhiteSpace(block.Body))
+                    {
+                        sb.AppendLine($"      <p class=\"muted\" style=\"margin: 0 0 12px;\">{body}</p>");
                     }
                     sb.AppendLine("      <div class=\"grid-3\">");
                     foreach (var it in block.Items)
                     {
-                        sb.AppendLine("        <div class=\"card\">");
+                        var itemAnimAttr = it.AnimationKey != "none" ? $" data-anim=\"{it.AnimationKey}\"" : string.Empty;
+                        sb.AppendLine($"        <div class=\"card\"{itemAnimAttr}>");
                         sb.AppendLine($"          <div class=\"muted\">{WebUtility.HtmlEncode(it.Title)}</div>");
                         if (!string.IsNullOrWhiteSpace(it.Value))
                         {
@@ -491,6 +578,10 @@ public sealed partial class EditorService
                         sb.AppendLine("        </div>");
                     }
                     sb.AppendLine("      </div>");
+                    if (!string.IsNullOrWhiteSpace(block.PrimaryCta))
+                    {
+                        sb.AppendLine($"      <div class=\"actions\" style=\"margin-top:14px;\"><a class=\"btn-main\"{ctaAnimAttr} href=\"#\">{cta1}</a></div>");
+                    }
                     sb.AppendLine("    </section>");
                     break;
             }
