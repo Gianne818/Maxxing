@@ -11,19 +11,19 @@
     </a>
 
     <nav class="site-nav__links" aria-label="Primary navigation">
-        <a class="nav-link" href="/designs">Designs</a>
-        <a class="nav-link" href="/fonts">Fonts</a>
-        <a class="nav-link" href="/animations">Animations</a>
-        <a class="nav-link" href="/palettes">Palettes</a>
-        <a class="nav-link" href="/editor">Editor</a>
-        <a class="nav-link" href="/resources">Resources</a>
+        <NavLink class="nav-link" href="/designs">Designs</NavLink>
+        <NavLink class="nav-link" href="/fonts">Fonts</NavLink>
+        <NavLink class="nav-link" href="/animations">Animations</NavLink>
+        <NavLink class="nav-link" href="/palettes">Palettes</NavLink>
+        <NavLink class="nav-link" href="/editor">Editor</NavLink>
+        <NavLink class="nav-link" href="/resources">Resources</NavLink>
         @if (Session.IsAuthenticated)
         {
-            <a class="nav-link" href="/dashboard">Dashboard</a>
+            <NavLink class="nav-link" href="/dashboard">Dashboard</NavLink>
         }
         @if (Session.IsAdmin)
         {
-            <a class="nav-link" href="/admin">Admin</a>
+            <NavLink class="nav-link" href="/admin">Admin</NavLink>
         }
     </nav>
 
@@ -44,6 +44,11 @@
 
         @if (Session.IsAuthenticated && Session.CurrentProfile is not null)
         {
+            <a class="btn-primary topnav-workspace-cta" href="/dashboard">
+                <Icon Name="layout-grid" Size="14" />
+                <span>Workspace</span>
+            </a>
+
             <div class="account-menu-wrap">
                 <button type="button"
                         class="account-trigger"
@@ -107,16 +112,16 @@
 @if (_menuOpen)
 {
     <nav class="mobile-drawer" aria-label="Mobile navigation">
-        <a href="/designs" @onclick="CloseMenu">Designs</a>
-        <a href="/fonts" @onclick="CloseMenu">Fonts</a>
-        <a href="/animations" @onclick="CloseMenu">Animations</a>
-        <a href="/palettes" @onclick="CloseMenu">Palettes</a>
-        <a href="/editor" @onclick="CloseMenu">Editor</a>
-        <a href="/resources" @onclick="CloseMenu">Resources</a>
-        <a href="/dashboard" @onclick="CloseMenu">Dashboard</a>
+        <NavLink href="/designs" @onclick="CloseMenu">Designs</NavLink>
+        <NavLink href="/fonts" @onclick="CloseMenu">Fonts</NavLink>
+        <NavLink href="/animations" @onclick="CloseMenu">Animations</NavLink>
+        <NavLink href="/palettes" @onclick="CloseMenu">Palettes</NavLink>
+        <NavLink href="/editor" @onclick="CloseMenu">Editor</NavLink>
+        <NavLink href="/resources" @onclick="CloseMenu">Resources</NavLink>
+        <NavLink href="/dashboard" @onclick="CloseMenu">Dashboard</NavLink>
         @if (Session.IsAdmin)
         {
-            <a href="/admin" @onclick="CloseMenu">Admin Studio</a>
+            <NavLink href="/admin" @onclick="CloseMenu">Admin Studio</NavLink>
         }
         @if (Session.IsAuthenticated)
         {

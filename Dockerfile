@@ -27,8 +27,8 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
 COPY --from=dotnet-builder /app/publish .
 
-# Render defaults to port 10000
-ENV ASPNETCORE_URLS=http://+:10000
+# Render defaults to port 10000; honor $PORT when provided
+ENV PORT=10000
 EXPOSE 10000
 
-ENTRYPOINT ["dotnet", "UiUxMaxxing.dll"]
+ENTRYPOINT ["sh", "-c", "ASPNETCORE_URLS=http://+:${PORT:-10000} exec dotnet UiUxMaxxing.dll"]

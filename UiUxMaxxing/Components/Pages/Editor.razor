@@ -32,6 +32,25 @@
              aria-label="Design editor actions"
              aria-controls="editor-canvas"
              @ref="_toolbarRef">
+            <div class="editor-toolbar__group" role="group" aria-label="Editor mode">
+                <button type="button"
+                        class="editor-tool-btn"
+                        aria-pressed="@(!_blockBuilderMode ? "true" : "false")"
+                        @onclick="() => SetEditorMode(false)">
+                    <Icon Name="layers" Size="15" />
+                    <span>Template</span>
+                </button>
+                <button type="button"
+                        class="editor-tool-btn"
+                        aria-pressed="@(_blockBuilderMode ? "true" : "false")"
+                        @onclick="() => SetEditorMode(true)">
+                    <Icon Name="layout-grid" Size="15" />
+                    <span>Page Builder</span>
+                </button>
+            </div>
+
+            <span class="editor-toolbar__sep" role="separator" aria-orientation="vertical"></span>
+
             <div class="editor-toolbar__group" role="group" aria-label="Canvas viewport">
                 <button type="button"
                         class="editor-tool-btn"
@@ -107,9 +126,8 @@
 
     @if (_loading)
     {
-        <div class="empty-state">
-            <p>Loading Design Generator...</p>
-        </div>
+        <p role="status" class="sr-only">Loading Design Generator...</p>
+        <div class="cat-skeleton" style="height: 520px;" aria-hidden="true"></div>
     }
     else
     {
@@ -120,6 +138,12 @@
                      focusgroup="tablist nomemory"
                      aria-label="Editor inspector panels"
                      @ref="_tablistRef">
+                    <button type="button" role="tab" id="tab-blocks" class="editor-tab"
+                            aria-selected="@(_activeTab == "blocks" ? "true" : "false")"
+                            @onclick='() => SetEditorTab("blocks")'>
+                        <Icon Name="layout-grid" Size="14" />
+                        <span>Blocks</span>
+                    </button>
                     <button type="button" role="tab" id="tab-template" class="editor-tab"
                             aria-selected="@(_activeTab == "template" ? "true" : "false")"
                             @onclick='() => _activeTab = "template"'>
@@ -150,6 +174,132 @@
                         <Icon Name="heart" Size="14" />
                         <span>Saved</span>
                     </button>
+                </div>
+
+                <div role="tabpanel" aria-labelledby="tab-blocks" hidden="@(_activeTab != "blocks")">
+                    <div class="editor-tabpanel">
+                        <div class="editor-section-label">
+                            <span>Starter page presets</span>
+                            <span>@_config.Blocks.Count blocks</span>
+                        </div>
+
+                        <div class="block-preset-row">
+                            <button type="button" class="cat-btn-sm" @onclick='() => ApplyBlockPreset("saas-launch")'>SaaS Launch</button>
+                            <button type="button" class="cat-btn-sm" @onclick='() => ApplyBlockPreset("analytics-overview")'>Analytics</button>
+                            <button type="button" class="cat-btn-sm" @onclick='() => ApplyBlockPreset("portfolio-showcase")'>Portfolio</button>
+                            <button type="button" class="cat-btn-sm cat-btn-sm--ink" @onclick='() => ApplyBlockPreset("from-current")'>From Template</button>
+                        </div>
+
+                        <div class="editor-section-label" style="margin-top: 6px;">
+                            <span>Add component (click or drag)</span>
+                        </div>
+
+                        <div class="block-palette-grid">
+                            @foreach (var item in EditorBlockFactory.Palette)
+                            {
+                                <button type="button"
+                                        class="block-palette-btn"
+                                        draggable="true"
+                                        @ondragstart="() => _draggedPaletteType = item.Type"
+                                        @ondragend="() => _draggedPaletteType = null"
+                                        @onclick="() => AddBlock(item.Type)">
+                                    <strong>@item.Label</strong>
+                                    <span>@item.Hint</span>
+                                </button>
+                            }
+                        </div>
+
+                        @if (SelectedBlock is not null)
+                        {
+                            <div class="block-edit-card">
+                                <div class="editor-section-label">
+                                    <span>Edit @SelectedBlock.Type</span>
+                                    <button type="button" class="cat-btn-sm" @onclick="() => _selectedBlockId = null">Done</button>
+                                </div>
+
+                                @if (SelectedBlock.Type is "hero" or "cta")
+                                {
+                                    <div class="editor-field">
+                                        <label for="blk-variant">Variant</label>
+                                        <select id="blk-variant" class="filter-select" @bind="SelectedBlock.Variant">
+                                            <option value="default">Default</option>
+                                            <option value="centered">Centered</option>
+                                            @if (SelectedBlock.Type == "cta")
+                                            {
+                                                <option value="accent">High contrast</option>
+                                            }
+                                        </select>
+                                    </div>
+                                }
+
+                                @if (SelectedBlock.Type is "hero" or "bento" or "pricing" or "testimonials" or "faq" or "cta" or "stats")
+                                {
+                                    <div class="editor-field">
+                                        <label for="blk-eyebrow">Eyebrow</label>
+                                        <input id="blk-eyebrow" type="text" class="editor-text-input" @bind="SelectedBlock.Eyebrow" @bind:event="oninput" />
+                                    </div>
+                                }
+
+                                <div class="editor-field">
+                                    <label for="blk-heading">Heading / Brand</label>
+                                    <input id="blk-heading" type="text" class="editor-text-input" @bind="SelectedBlock.Heading" @bind:event="oninput" />
+                                </div>
+
+                                @if (SelectedBlock.Type is "hero" or "cta" or "footer")
+                                {
+                                    <div class="editor-field">
+                                        <label for="blk-body">Body</label>
+                                        <textarea id="blk-body" rows="2" class="editor-textarea" @bind="SelectedBlock.Body" @bind:event="oninput"></textarea>
+                                    </div>
+                                }
+
+                                @if (SelectedBlock.Type is "navbar" or "hero" or "cta" or "pricing")
+                                {
+                                    <div class="editor-color-grid">
+                                        <div class="editor-field">
+                                            <label for="blk-cta1">Primary CTA</label>
+                                            <input id="blk-cta1" type="text" class="editor-text-input" @bind="SelectedBlock.PrimaryCta" @bind:event="oninput" />
+                                        </div>
+                                        @if (SelectedBlock.Type is "hero" or "cta")
+                                        {
+                                            <div class="editor-field">
+                                                <label for="blk-cta2">Secondary CTA</label>
+                                                <input id="blk-cta2" type="text" class="editor-text-input" @bind="SelectedBlock.SecondaryCta" @bind:event="oninput" />
+                                            </div>
+                                        }
+                                    </div>
+                                }
+
+                                @if (SelectedBlock.Items.Count > 0 || SelectedBlock.Type is "navbar" or "stats" or "bento" or "pricing" or "testimonials" or "faq" or "footer")
+                                {
+                                    <div class="editor-section-label" style="margin-top: 4px;">
+                                        <span>Items (@SelectedBlock.Items.Count)</span>
+                                        <button type="button" class="cat-btn-sm" @onclick="() => AddBlockItem(SelectedBlock)">+ Add</button>
+                                    </div>
+
+                                    @for (var idx = 0; idx < SelectedBlock.Items.Count; idx++)
+                                    {
+                                        var itemIdx = idx;
+                                        var bItem = SelectedBlock.Items[itemIdx];
+                                        <div class="block-item-row">
+                                            <input type="text" class="editor-text-input" placeholder="Title" aria-label="Item title" @bind="bItem.Title" @bind:event="oninput" />
+                                            @if (SelectedBlock.Type is "stats" or "bento" or "pricing" or "testimonials")
+                                            {
+                                                <input type="text" class="editor-text-input" placeholder="Value / Role" aria-label="Item value" @bind="bItem.Value" @bind:event="oninput" />
+                                            }
+                                            @if (SelectedBlock.Type is "stats" or "bento" or "pricing" or "testimonials" or "faq")
+                                            {
+                                                <input type="text" class="editor-text-input" placeholder="Subtitle / Quote" aria-label="Item subtitle" @bind="bItem.Subtitle" @bind:event="oninput" />
+                                            }
+                                            <button type="button" class="cat-btn-sm" aria-label="Remove item" @onclick="() => RemoveBlockItem(SelectedBlock, itemIdx)">
+                                                <Icon Name="x" Size="13" />
+                                            </button>
+                                        </div>
+                                    }
+                                }
+                            </div>
+                        }
+                    </div>
                 </div>
 
                 <div role="tabpanel" aria-labelledby="tab-template" hidden="@(_activeTab != "template")">
@@ -392,24 +542,36 @@
             <div class="editor-canvas-col">
                 <div class="editor-stage">
                     <div class="editor-canvas-frame @(_mobileViewport ? "editor-canvas-frame--mobile" : "editor-canvas-frame--desktop")">
-                        <DesignTemplateRenderer ElementId="editor-canvas"
-                                                TemplateKey="@_templateKey"
-                                                Config="_config"
-                                                Compact="false"
-                                                HeadingFontCss="@HeadingFontCss"
-                                                BodyFontCss="@BodyFontCss" />
+                        @if (_blockBuilderMode)
+                        {
+                            <PageBlockRenderer ElementId="editor-canvas"
+                                               Config="_config"
+                                               HeadingFontCss="@HeadingFontCss"
+                                               BodyFontCss="@BodyFontCss"
+                                               SelectedBlockId="@_selectedBlockId"
+                                               DraggedPaletteType="@_draggedPaletteType"
+                                               OnSelectBlock="SelectBlock"
+                                               OnReorderBlock="ReorderBlock"
+                                               OnDropNewBlock="DropNewBlock"
+                                               OnDuplicateBlock="DuplicateBlock"
+                                               OnDeleteBlock="DeleteBlock" />
+                        }
+                        else
+                        {
+                            <DesignTemplateRenderer ElementId="editor-canvas"
+                                                    TemplateKey="@_templateKey"
+                                                    Config="_config"
+                                                    Compact="false"
+                                                    HeadingFontCss="@HeadingFontCss"
+                                                    BodyFontCss="@BodyFontCss" />
+                        }
                     </div>
                 </div>
 
-                <div class="editor-topbar" style="align-items: flex-start;">
-                    <div style="flex: 1; min-width: 240px;">
-                        <div class="editor-section-label" style="margin-bottom: 8px;">
-                            <span>Live generated CSS tokens</span>
-                            <span>@ContrastLabel</span>
-                        </div>
-                        <pre class="anim-code"><code>@CurrentCssTokens</code></pre>
-                    </div>
-                </div>
+                <CodeExportPanel Bundle="@CurrentExportBundle"
+                                 FileBaseName="@_designTitle"
+                                 BadgeText="@ContrastLabel"
+                                 ShowDownload="true" />
             </div>
         </div>
     }
@@ -435,6 +597,9 @@
     private Guid? _pendingSavedLoadId;
 
     private string _activeTab = "template";
+    private bool _blockBuilderMode;
+    private string? _selectedBlockId;
+    private string? _draggedPaletteType;
     private bool _mobileViewport;
     private bool _keepThemeAndFontsOnSwitch;
     private bool _loading = true;
@@ -459,10 +624,37 @@
     private string TemplateTitle =>
         _designs.FirstOrDefault(d => d.TemplateKey == _templateKey)?.Title ?? _templateKey;
 
+    private FontRecord? HeadingFontRecord => _fonts.FirstOrDefault(f =>
+        string.Equals(f.Name, _config.HeadingFont, StringComparison.OrdinalIgnoreCase));
+
+    private FontRecord? BodyFontRecord => _fonts.FirstOrDefault(f =>
+        string.Equals(f.Name, _config.BodyFont, StringComparison.OrdinalIgnoreCase));
+
     private string HeadingFontCss => CatalogService.ResolveFontFamilyCss(_config.HeadingFont, _fonts);
     private string BodyFontCss => CatalogService.ResolveFontFamilyCss(_config.BodyFont, _fonts);
 
     private string CurrentCssTokens => CatalogService.BuildDesignCssTokens(_config, HeadingFontCss, BodyFontCss);
+
+    private EditorBlock? SelectedBlock =>
+        string.IsNullOrWhiteSpace(_selectedBlockId)
+            ? null
+            : _config.Blocks.FirstOrDefault(b => string.Equals(b.Id, _selectedBlockId, StringComparison.Ordinal));
+
+    private DesignConfig EffectiveExportConfig
+    {
+        get
+        {
+            var copy = EditorService.CloneConfig(_config);
+            if (!_blockBuilderMode)
+            {
+                copy.Blocks.Clear();
+            }
+            return copy;
+        }
+    }
+
+    private CodeExportBundle CurrentExportBundle =>
+        CodeExportService.BuildForDesign(_designTitle, _templateKey, EffectiveExportConfig, HeadingFontRecord, BodyFontRecord);
 
     private string ContrastLabel
     {
@@ -628,7 +820,151 @@
         _templateKey = saved.TemplateKey;
         _config = EditorService.CloneConfig(saved.EditorConfig);
         _mobileViewport = _templateKey.StartsWith("mobile-", StringComparison.OrdinalIgnoreCase);
+        if (_config.Blocks.Count > 0)
+        {
+            _blockBuilderMode = true;
+            _activeTab = "blocks";
+            _selectedBlockId = _config.Blocks[0].Id;
+        }
+        else
+        {
+            _blockBuilderMode = false;
+            _selectedBlockId = null;
+        }
         Announce($"Loaded saved design {saved.Title}");
+    }
+
+    private void SetEditorMode(bool blockBuilder)
+    {
+        _blockBuilderMode = blockBuilder;
+        if (_blockBuilderMode)
+        {
+            if (_config.Blocks.Count == 0)
+            {
+                _config.Blocks = EditorBlockFactory.CreatePreset("from-current", _config);
+            }
+            _selectedBlockId ??= _config.Blocks.FirstOrDefault()?.Id;
+            _activeTab = "blocks";
+            Announce("Switched to Page Builder mode");
+        }
+        else
+        {
+            if (_activeTab == "blocks")
+            {
+                _activeTab = "template";
+            }
+            Announce("Switched to Template mode");
+        }
+    }
+
+    private void SetEditorTab(string tab)
+    {
+        _activeTab = tab;
+        if (tab == "blocks" && !_blockBuilderMode)
+        {
+            SetEditorMode(true);
+        }
+    }
+
+    private void ApplyBlockPreset(string presetKey)
+    {
+        _blockBuilderMode = true;
+        _config.Blocks = EditorBlockFactory.CreatePreset(presetKey, _config);
+        _selectedBlockId = _config.Blocks.FirstOrDefault()?.Id;
+        Announce($"Loaded {presetKey} page preset");
+    }
+
+    private void AddBlock(string blockType)
+    {
+        _blockBuilderMode = true;
+        var block = EditorBlockFactory.Create(blockType);
+        _config.Blocks.Add(block);
+        _selectedBlockId = block.Id;
+        Announce($"Added {blockType} block");
+    }
+
+    private void DropNewBlock((string BlockType, int InsertIndex) args)
+    {
+        _draggedPaletteType = null;
+        _blockBuilderMode = true;
+        var block = EditorBlockFactory.Create(args.BlockType);
+        var idx = Math.Clamp(args.InsertIndex, 0, _config.Blocks.Count);
+        _config.Blocks.Insert(idx, block);
+        _selectedBlockId = block.Id;
+        Announce($"Inserted {args.BlockType} block");
+    }
+
+    private void SelectBlock(string blockId) => _selectedBlockId = blockId;
+
+    private void ReorderBlock((int FromIndex, int ToIndex) move)
+    {
+        if (move.FromIndex < 0 || move.FromIndex >= _config.Blocks.Count
+            || move.ToIndex < 0 || move.ToIndex >= _config.Blocks.Count
+            || move.FromIndex == move.ToIndex)
+        {
+            return;
+        }
+
+        var item = _config.Blocks[move.FromIndex];
+        _config.Blocks.RemoveAt(move.FromIndex);
+        _config.Blocks.Insert(move.ToIndex, item);
+        _selectedBlockId = item.Id;
+    }
+
+    private void DuplicateBlock(string blockId)
+    {
+        var idx = _config.Blocks.FindIndex(b => string.Equals(b.Id, blockId, StringComparison.Ordinal));
+        if (idx < 0)
+        {
+            return;
+        }
+
+        var src = _config.Blocks[idx];
+        var copy = new EditorBlock
+        {
+            Id = Guid.NewGuid().ToString("N")[..8],
+            Type = src.Type,
+            Variant = src.Variant,
+            Eyebrow = src.Eyebrow,
+            Heading = src.Heading,
+            Body = src.Body,
+            PrimaryCta = src.PrimaryCta,
+            SecondaryCta = src.SecondaryCta,
+            Items = src.Items.Select(it => new EditorBlockItem
+            {
+                Title = it.Title,
+                Value = it.Value,
+                Subtitle = it.Subtitle
+            }).ToList()
+        };
+        _config.Blocks.Insert(idx + 1, copy);
+        _selectedBlockId = copy.Id;
+    }
+
+    private void DeleteBlock(string blockId)
+    {
+        var idx = _config.Blocks.FindIndex(b => string.Equals(b.Id, blockId, StringComparison.Ordinal));
+        if (idx < 0)
+        {
+            return;
+        }
+
+        _config.Blocks.RemoveAt(idx);
+        if (_selectedBlockId == blockId)
+        {
+            _selectedBlockId = _config.Blocks.FirstOrDefault()?.Id;
+        }
+    }
+
+    private void AddBlockItem(EditorBlock block) =>
+        block.Items.Add(new EditorBlockItem { Title = "New item", Value = "—", Subtitle = "Describe benefit" });
+
+    private void RemoveBlockItem(EditorBlock block, int idx)
+    {
+        if (idx >= 0 && idx < block.Items.Count)
+        {
+            block.Items.RemoveAt(idx);
+        }
     }
 
     private void ApplyPalette(ColorPaletteRecord palette)
@@ -701,7 +1037,7 @@
     {
         var heading = _fonts.FirstOrDefault(f => string.Equals(f.Name, _config.HeadingFont, StringComparison.OrdinalIgnoreCase));
         var body = _fonts.FirstOrDefault(f => string.Equals(f.Name, _config.BodyFont, StringComparison.OrdinalIgnoreCase));
-        var html = EditorService.BuildStandaloneHtml(_designTitle, _templateKey, _config, heading, body);
+        var html = EditorService.BuildStandaloneHtml(_designTitle, _templateKey, EffectiveExportConfig, heading, body);
         var filename = EditorService.BuildSafeFileName(_designTitle, "html");
 
         _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
@@ -734,7 +1070,7 @@
         try
         {
             var targetId = saveAsCopy ? null : _currentSavedId;
-            var saved = await EditorSvc.SaveDesignAsync(targetId, _baseDesignId, _designTitle, _templateKey, _config);
+            var saved = await EditorSvc.SaveDesignAsync(targetId, _baseDesignId, _designTitle, _templateKey, EffectiveExportConfig);
             _currentSavedId = saved.Id;
             _designTitle = saved.Title;
             _savedDesigns = await EditorSvc.GetUserSavedDesignsAsync();

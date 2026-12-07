@@ -113,4 +113,146 @@ public sealed class EditorExportTests
         var result = EditorService.BuildSafeFileName(title, ext);
         Assert.Equal(expected, result);
     }
+
+    [Fact]
+    public void CodeExportService_BuildForDesign_GeneratesAllFourEscapedFormats()
+    {
+        var config = new DesignConfig
+        {
+            BrandName = "Atelier <script>alert(1)</script>",
+            Headline = "Design \"System\" & Tokens",
+            Subheadline = "Built for teams",
+            PrimaryCta = "Launch",
+            SecondaryCta = "Preview",
+            HeadingFont = "League Spartan",
+            BodyFont = "Figtree",
+            BgHex = "#E8E8E3",
+            SurfaceHex = "#DCDCD6",
+            PrimaryHex = "#181715",
+            AccentHex = "#BFB21A",
+            TextHex = "#181715",
+            MutedHex = "#43423D",
+            RadiusPx = 6,
+            ThemeMode = "light"
+        };
+
+        var bundle = CodeExportService.BuildForDesign(
+            "2026 Studio Ledger",
+            "analytics-ledger",
+            config,
+            null,
+            null);
+
+        Assert.Contains("<!DOCTYPE html>", bundle.HtmlCss);
+        Assert.Contains("export interface Ui2026StudioLedgerProps", bundle.ReactTsx);
+        Assert.Contains("export function Ui2026StudioLedger", bundle.ReactTsx);
+        Assert.Contains("export interface DesignThemeConfig", bundle.TypeScript);
+        Assert.Contains("export function mountDesign", bundle.TypeScript);
+        Assert.Contains("#BFB21A", bundle.AiPrompt);
+        Assert.Contains("Contrast", bundle.AiPrompt);
+
+        Assert.DoesNotContain("<script>", bundle.HtmlCss, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<script>", bundle.ReactTsx, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<script>", bundle.TypeScript, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void CodeExportService_BuildForAnimation_GeneratesAllFourFormatsWithReducedMotion()
+    {
+        var anim = new AnimationRecord
+        {
+            Title = "Spring Card Lift",
+            Description = "Elevates card on hover",
+            Platform = "web",
+            Category = "Micro-interaction",
+            DemoKey = "spring-card",
+            TriggerType = "hover",
+            CssSnippet = ".card { transition: transform 180ms ease-out; }"
+        };
+
+        var bundle = CodeExportService.BuildForAnimation(anim);
+
+        Assert.Contains("prefers-reduced-motion", bundle.HtmlCss);
+        Assert.Contains("useReducedMotion", bundle.ReactTsx);
+        Assert.Contains("export function attachSpringCardLift", bundle.TypeScript);
+        Assert.Contains("Spring Card Lift", bundle.AiPrompt);
+    }
+
+    [Fact]
+    public void DynamicMotionCatalog_HasEightUniqueSpecimensWithCompleteExportBundles()
+    {
+        var items = DynamicMotionCatalog.All;
+        Assert.Equal(8, items.Count);
+        Assert.Equal(8, items.Select(i => i.Slug).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(8, items.Select(i => i.DemoKey).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+
+        foreach (var item in items)
+        {
+            var bundle = CodeExportService.BuildForDynamicMotion(item);
+            Assert.Contains("prefers-reduced-motion", bundle.HtmlCss);
+            Assert.Contains("useReducedMotion", bundle.ReactTsx);
+            Assert.Contains("prefers-reduced-motion", bundle.TypeScript);
+            Assert.Contains(item.Title, bundle.AiPrompt);
+        }
+    }
+
+    [Fact]
+    public void EditorService_CloneConfig_DeepClonesBlocksAndItems()
+    {
+        var source = new DesignConfig
+        {
+            BrandName = "Original",
+            Blocks = EditorBlockFactory.CreatePreset("saas-launch", new DesignConfig())
+        };
+
+        var cloned = EditorService.CloneConfig(source);
+        cloned.Blocks[0].Heading = "Mutated Heading";
+        cloned.Blocks[2].Items[0].Title = "Mutated Metric";
+
+        Assert.Equal(source.Blocks.Count, cloned.Blocks.Count);
+        Assert.NotEqual("Mutated Heading", source.Blocks[0].Heading);
+        Assert.NotEqual("Mutated Metric", source.Blocks[2].Items[0].Title);
+    }
+
+    [Fact]
+    public void ComposedBlocks_ExportAcrossAllFourTabsWithEscaping()
+    {
+        var config = new DesignConfig
+        {
+            BrandName = "Studio",
+            BgHex = "#E8E8E3",
+            SurfaceHex = "#DCDCD6",
+            PrimaryHex = "#181715",
+            AccentHex = "#BFB21A",
+            TextHex = "#181715",
+            MutedHex = "#43423D",
+            Blocks =
+            [
+                new EditorBlock
+                {
+                    Type = "hero",
+                    Heading = "Launch <script>alert(1)</script>",
+                    Body = "Modular blocks",
+                    PrimaryCta = "Start"
+                },
+                new EditorBlock
+                {
+                    Type = "stats",
+                    Heading = "Metrics",
+                    Items = [new EditorBlockItem { Title = "Users", Value = "4,200" }]
+                }
+            ]
+        };
+
+        var bundle = CodeExportService.BuildForDesign("Composed Page", "saas-editorial", config, null, null);
+
+        Assert.Contains("Modular blocks", bundle.HtmlCss);
+        Assert.Contains("PageBlockSpec", bundle.ReactTsx);
+        Assert.Contains("mountComposedPage", bundle.TypeScript);
+        Assert.Contains("Composed Sections (2 blocks in order):", bundle.AiPrompt);
+
+        Assert.DoesNotContain("<script>alert", bundle.HtmlCss, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<script>alert", bundle.ReactTsx, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<script>alert", bundle.TypeScript, StringComparison.OrdinalIgnoreCase);
+    }
 }

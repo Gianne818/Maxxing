@@ -76,7 +76,21 @@
 
     @if (_loading)
     {
-        <div class="empty-state"><p>Loading Google Fonts catalog...</p></div>
+        <p role="status" class="sr-only">Loading Google Fonts catalog...</p>
+        <div class="cat-grid cat-grid--two">
+            @for (var i = 0; i < 6; i++)
+            {
+                <div class="cat-skeleton" aria-hidden="true"></div>
+            }
+        </div>
+    }
+    else if (!string.IsNullOrWhiteSpace(_loadError) && _fonts.Count == 0)
+    {
+        <div class="empty-state" role="alert">
+            <h2 style="font-size: var(--step-lead);">Could not load fonts</h2>
+            <p style="color: var(--muted);">@_loadError</p>
+            <button type="button" class="btn-primary" @onclick="() => LoadAsync(forceRefresh: true)">Retry</button>
+        </div>
     }
     else if (FilteredFonts.Count == 0)
     {
@@ -138,6 +152,7 @@
     private int _previewSizePx = 30;
     private int _previewWeight = 600;
     private bool _loading = true;
+    private string? _loadError;
     private bool _fontsLoaded;
 
     private ElementReference _rootRef;
@@ -156,7 +171,15 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _fonts = await Catalog.GetFontsAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync(bool forceRefresh = false)
+    {
+        _loading = true;
+        _loadError = null;
+        _fonts = await Catalog.GetFontsAsync(forceRefresh);
+        _loadError = Catalog.LastError;
         _loading = false;
     }
 

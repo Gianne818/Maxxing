@@ -25,7 +25,10 @@
 
     @if (_showCode)
     {
-        <pre class="anim-code"><code>@Item.CssSnippet</code></pre>
+        <CodeExportPanel Bundle="@ExportBundle"
+                         FileBaseName="@Item.Title"
+                         Compact="true"
+                         ShowDownload="false" />
     }
 
     <footer class="cat-card__footer">
@@ -36,11 +39,11 @@
             </button>
             <button type="button" class="cat-btn-sm" @onclick="() => _showCode = !_showCode">
                 <Icon Name="code" Size="14" />
-                <span>@(_showCode ? "Hide CSS" : "CSS")</span>
+                <span>@(_showCode ? "Hide Code" : "Code & Prompt")</span>
             </button>
             <button type="button" class="cat-btn-sm" @onclick="CopyCssAsync">
                 <Icon Name="copy" Size="14" />
-                <span>Copy</span>
+                <span>Copy CSS</span>
             </button>
         </div>
         <button type="button" class="cat-btn-sm" aria-label="Save @Item.Title" @onclick="HandleSave">
@@ -57,6 +60,8 @@
     private ElementReference _demoRef;
     private IJSObjectReference? _module;
     private bool _showCode;
+
+    private CodeExportBundle ExportBundle => CodeExportService.BuildForAnimation(Item);
 
     private string DemoLabel => Item.DemoKey switch
     {

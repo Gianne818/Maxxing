@@ -1,0 +1,232 @@
+@using Microsoft.AspNetCore.Components.Routing
+@inject IJSRuntime JS
+@inject SupabaseSessionService Session
+@inject ToastService Toasts
+@inject NavigationManager Nav
+@implements IAsyncDisposable
+
+<div class="workspace-mobile-bar">
+    <button type="button"
+            class="workspace-mobile-bar__btn"
+            aria-label="Open workspace menu"
+            aria-expanded="@(_mobileOpen ? "true" : "false")"
+            @onclick="ToggleMobile">
+        <Icon Name="menu" Size="18" />
+    </button>
+
+    <a class="site-wordmark" href="/dashboard" aria-label="UI/UX Maxxing workspace">
+        <span class="wordmark-mark" aria-hidden="true"></span>
+        <span>UI/UX Maxxing</span>
+    </a>
+
+    <button type="button"
+            class="theme-toggle"
+            @onclick="ToggleThemeAsync"
+            aria-label="Toggle color theme">
+        <span class="theme-toggle__to-dark">
+            <Icon Name="moon" Size="15" />
+            <span>Dark</span>
+        </span>
+        <span class="theme-toggle__to-light">
+            <Icon Name="sun" Size="15" />
+            <span>Light</span>
+        </span>
+    </button>
+</div>
+
+@if (_mobileOpen)
+{
+    <div class="app-sidebar-backdrop" @onclick="CloseMobile" aria-hidden="true"></div>
+}
+
+<aside class="app-sidebar @(_collapsed ? "is-collapsed" : string.Empty) @(_mobileOpen ? "is-mobile-open" : string.Empty)"
+       aria-label="Workspace navigation"
+       @ref="_sidebarRef">
+    <div class="app-sidebar__head">
+        <a class="app-sidebar__brand" href="/dashboard" title="UI/UX Maxxing Workspace">
+            <span class="wordmark-mark" aria-hidden="true"></span>
+            <span class="app-sidebar__brand-text">UI/UX Maxxing</span>
+        </a>
+
+        <button type="button"
+                class="app-sidebar__collapse-btn"
+                title="@(_collapsed ? "Expand sidebar" : "Collapse sidebar")"
+                aria-label="@(_collapsed ? "Expand sidebar" : "Collapse sidebar")"
+                aria-expanded="@(!_collapsed ? "true" : "false")"
+                @onclick="ToggleCollapse">
+            <Icon Name="panel-left" Size="16" />
+        </button>
+
+        <button type="button"
+                class="app-sidebar__mobile-close"
+                aria-label="Close workspace menu"
+                @onclick="CloseMobile">
+            <Icon Name="x" Size="18" />
+        </button>
+    </div>
+
+    <nav class="app-sidebar__nav" aria-label="Signed-in workspace routes">
+        <div class="app-sidebar__group">
+            <p class="app-sidebar__group-label">Workspace</p>
+            <NavLink class="app-sidebar__link" href="/dashboard" Match="NavLinkMatch.Prefix" title="Dashboard" @onclick="CloseMobile">
+                <Icon Name="layout-grid" Size="16" />
+                <span class="app-sidebar__label">Dashboard</span>
+            </NavLink>
+            <NavLink class="app-sidebar__link" href="/editor" title="Editor" @onclick="CloseMobile">
+                <Icon Name="sliders" Size="16" />
+                <span class="app-sidebar__label">Editor</span>
+            </NavLink>
+        </div>
+
+        <div class="app-sidebar__group">
+            <p class="app-sidebar__group-label">Explore</p>
+            <NavLink class="app-sidebar__link" href="/designs" title="Designs" @onclick="CloseMobile">
+                <Icon Name="layers" Size="16" />
+                <span class="app-sidebar__label">Designs</span>
+            </NavLink>
+            <NavLink class="app-sidebar__link" href="/animations" title="Animations" @onclick="CloseMobile">
+                <Icon Name="sparkles" Size="16" />
+                <span class="app-sidebar__label">Animations</span>
+            </NavLink>
+            <NavLink class="app-sidebar__link" href="/fonts" title="Fonts" @onclick="CloseMobile">
+                <Icon Name="type" Size="16" />
+                <span class="app-sidebar__label">Fonts</span>
+            </NavLink>
+            <NavLink class="app-sidebar__link" href="/palettes" title="Palettes" @onclick="CloseMobile">
+                <Icon Name="palette" Size="16" />
+                <span class="app-sidebar__label">Palettes</span>
+            </NavLink>
+            <NavLink class="app-sidebar__link" href="/resources" title="Resources" @onclick="CloseMobile">
+                <Icon Name="bookmark" Size="16" />
+                <span class="app-sidebar__label">Resources</span>
+            </NavLink>
+        </div>
+
+        @if (Session.IsAdmin)
+        {
+            <div class="app-sidebar__group">
+                <p class="app-sidebar__group-label">Admin</p>
+                <NavLink class="app-sidebar__link" href="/admin" title="Admin Studio" @onclick="CloseMobile">
+                    <Icon Name="shield" Size="16" />
+                    <span class="app-sidebar__label">Admin Studio</span>
+                </NavLink>
+            </div>
+        }
+    </nav>
+
+    <div class="app-sidebar__footer">
+        <button type="button"
+                class="app-sidebar__action"
+                title="Toggle color theme"
+                aria-label="Toggle color theme"
+                @onclick="ToggleThemeAsync">
+            <span class="theme-toggle__to-dark">
+                <Icon Name="moon" Size="16" />
+                <span class="app-sidebar__label">Dark mode</span>
+            </span>
+            <span class="theme-toggle__to-light">
+                <Icon Name="sun" Size="16" />
+                <span class="app-sidebar__label">Light mode</span>
+            </span>
+        </button>
+
+        <a class="app-sidebar__link" href="/" title="Public site" @onclick="CloseMobile">
+            <Icon Name="external-link" Size="16" />
+            <span class="app-sidebar__label">Public site</span>
+        </a>
+
+        @if (Session.CurrentProfile is not null)
+        {
+            <div class="app-sidebar__user">
+                <a class="app-sidebar__profile" href="/auth" title="@Session.CurrentProfile.DisplayLabel" @onclick="CloseMobile">
+                    <span class="account-avatar" aria-hidden="true">@Session.CurrentProfile.Initials</span>
+                    <span class="app-sidebar__user-meta">
+                        <span class="app-sidebar__user-name">@Session.CurrentProfile.DisplayLabel</span>
+                        <span class="app-sidebar__user-role">@(Session.IsAdmin ? "Admin" : "Member")</span>
+                    </span>
+                </a>
+                <button type="button"
+                        class="app-sidebar__signout"
+                        title="Sign out"
+                        aria-label="Sign out"
+                        @onclick="SignOutAsync">
+                    <Icon Name="log-out" Size="15" />
+                </button>
+            </div>
+        }
+    </div>
+</aside>
+
+@code {
+    private bool _collapsed;
+    private bool _mobileOpen;
+    private ElementReference _sidebarRef;
+    private IJSObjectReference? _module;
+
+    protected override void OnInitialized()
+    {
+        Session.SessionChanged += HandleSessionChanged;
+        Nav.LocationChanged += HandleLocationChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
+                await _module.InvokeVoidAsync("initHoverIcons", _sidebarRef);
+            }
+            catch (JSDisconnectedException) { }
+        }
+    }
+
+    private void ToggleCollapse() => _collapsed = !_collapsed;
+
+    private void ToggleMobile() => _mobileOpen = !_mobileOpen;
+
+    private void CloseMobile() => _mobileOpen = false;
+
+    private async Task ToggleThemeAsync()
+    {
+        _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
+        await _module.InvokeAsync<string>("toggleColorScheme");
+    }
+
+    private async Task SignOutAsync()
+    {
+        _mobileOpen = false;
+        await Session.SignOutAsync();
+        Toasts.Show("Signed out");
+        Nav.NavigateTo("/");
+    }
+
+    private void HandleSessionChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        if (_mobileOpen)
+        {
+            _mobileOpen = false;
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Session.SessionChanged -= HandleSessionChanged;
+        Nav.LocationChanged -= HandleLocationChanged;
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { }
+        }
+    }
+}

@@ -1,0 +1,32 @@
+@page "/Error"
+@using System.Diagnostics
+
+<PageTitle>Error — UI/UX Maxxing</PageTitle>
+
+<section style="padding: 96px var(--margin); max-width: 720px;">
+    <h1>Something went wrong</h1>
+    <p style="margin-top: 16px; color: var(--muted);">
+        An unexpected error occurred while processing your request. Please try reloading the page or return to the gallery.
+    </p>
+    @if (ShowRequestId)
+    {
+        <p style="margin-top: 12px; font-size: var(--step-small); color: var(--muted);">
+            <strong>Request ID:</strong> <code>@RequestId</code>
+        </p>
+    }
+    <div style="margin-top: 24px; display: flex; flex-wrap: wrap; gap: 12px;">
+        <a class="btn-primary" href="/">Back to gallery</a>
+        <a class="btn-ghost" href="javascript:location.reload()">Reload page</a>
+    </div>
+</section>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? RequestId { get; set; }
+    private bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
+
+    protected override void OnInitialized() =>
+        RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}

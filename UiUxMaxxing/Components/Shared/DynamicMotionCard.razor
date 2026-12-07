@@ -1,0 +1,195 @@
+@inject IJSRuntime JS
+@inject ToastService Toasts
+@implements IAsyncDisposable
+
+<article class="cat-card">
+    <div class="cat-card__header">
+        <div>
+            <h2 class="cat-card__title">@Item.Title</h2>
+            <p class="cat-card__desc" style="margin-top: 6px;">@Item.Description</p>
+        </div>
+        <span class="cat-chip">@(Item.Platform == "app" ? "App" : "Web")</span>
+    </div>
+
+    <div class="cat-card__meta">
+        <span class="cat-chip">@Item.Category</span>
+        <span class="cat-chip">Trigger: @Item.TriggerType</span>
+    </div>
+
+    <div class="dyn-stage" @ref="_stageRef">
+        @switch (Item.DemoKey)
+        {
+            case "magnetic-pill":
+                <button type="button" class="dyn-magnetic-btn" data-dyn="magnetic-btn">
+                    <span>Hover &amp; Press</span>
+                    <Icon Name="arrow-right" Size="14" />
+                </button>
+                break;
+
+            case "morphing-tabs":
+                <div class="dyn-tabs" role="tablist" aria-label="Morphing tabs demo">
+                    <span class="dyn-tabs__pill" data-dyn="tab-pill" aria-hidden="true"></span>
+                    <button type="button" role="tab" class="dyn-tabs__btn" data-dyn="tab" aria-selected="true">Design</button>
+                    <button type="button" role="tab" class="dyn-tabs__btn" data-dyn="tab" aria-selected="false">Tokens</button>
+                    <button type="button" role="tab" class="dyn-tabs__btn" data-dyn="tab" aria-selected="false">Code</button>
+                </div>
+                break;
+
+            case "tilt-card-3d":
+                <div class="dyn-tilt-wrap">
+                    <div class="dyn-tilt-card" data-dyn="tilt-card">
+                        <span class="dyn-tilt-sheen" data-dyn="tilt-sheen" aria-hidden="true"></span>
+                        <span class="dyn-tilt-card__eyebrow">Specimen 03</span>
+                        <strong class="dyn-tilt-card__title">Perspective Surface</strong>
+                        <span class="dyn-tilt-card__sub">Move pointer across card</span>
+                    </div>
+                </div>
+                break;
+
+            case "kinetic-word-reveal":
+                <p class="dyn-words" aria-label="Fluid crafted motion">
+                    <span class="dyn-word-mask"><span class="dyn-word" data-dyn="word">Fluid</span></span>
+                    <span class="dyn-word-mask"><span class="dyn-word" data-dyn="word">Crafted</span></span>
+                    <span class="dyn-word-mask"><span class="dyn-word" data-dyn="word">Motion</span></span>
+                </p>
+                break;
+
+            case "magnification-dock":
+                <div class="dyn-dock" data-dyn="dock" role="toolbar" aria-label="Dock magnification demo">
+                    <button type="button" class="dyn-dock__item" data-dyn="dock-item" aria-label="Grid">
+                        <Icon Name="layout-grid" Size="16" />
+                    </button>
+                    <button type="button" class="dyn-dock__item" data-dyn="dock-item" aria-label="Layers">
+                        <Icon Name="layers" Size="16" />
+                    </button>
+                    <button type="button" class="dyn-dock__item" data-dyn="dock-item" aria-label="Motion">
+                        <Icon Name="sparkles" Size="16" />
+                    </button>
+                    <button type="button" class="dyn-dock__item" data-dyn="dock-item" aria-label="Type">
+                        <Icon Name="type" Size="16" />
+                    </button>
+                    <button type="button" class="dyn-dock__item" data-dyn="dock-item" aria-label="Palette">
+                        <Icon Name="palette" Size="16" />
+                    </button>
+                </div>
+                break;
+
+            case "expanding-stack":
+                <button type="button" class="dyn-stack" data-dyn="stack" data-expanded="false" aria-label="Toggle notification stack">
+                    <span class="dyn-stack__card dyn-stack__card--1" data-dyn="stack-card">
+                        <strong>Token Sync</strong>
+                        <span>Click stack to expand</span>
+                    </span>
+                    <span class="dyn-stack__card dyn-stack__card--2" data-dyn="stack-card">
+                        <strong>TSX Bundle</strong>
+                        <span>Ready to copy</span>
+                    </span>
+                    <span class="dyn-stack__card dyn-stack__card--3" data-dyn="stack-card">
+                        <strong>WCAG AAA</strong>
+                        <span>Contrast 14.2:1</span>
+                    </span>
+                </button>
+                break;
+
+            case "rolling-counter":
+                <div class="dyn-counter">
+                    <div>
+                        <span class="dyn-counter__label">Active Exports</span>
+                        <span class="dyn-counter__val" data-dyn="counter-val" data-value="1240">1,240</span>
+                    </div>
+                    <button type="button" class="cat-btn-sm cat-btn-sm--ink" data-dyn="counter-btn">+128</button>
+                </div>
+                break;
+
+            case "morphing-command-pill":
+                <div class="dyn-command-pill" data-dyn="command-pill" data-open="false">
+                    <button type="button" class="dyn-command-pill__trigger" data-dyn="pill-toggle" aria-expanded="false">
+                        <span class="dyn-command-pill__dot" aria-hidden="true"></span>
+                        <span>Ready</span>
+                    </button>
+                    <button type="button" class="cat-btn-sm" data-dyn="pill-action" hidden @onclick="CopyCssAsync">Copy</button>
+                    <button type="button" class="cat-btn-sm cat-btn-sm--ink" data-dyn="pill-action" hidden @onclick="ReplayAsync">Run</button>
+                </div>
+                break;
+        }
+    </div>
+
+    @if (_showCode)
+    {
+        <CodeExportPanel Bundle="@ExportBundle"
+                         FileBaseName="@Item.Title"
+                         Compact="true"
+                         ShowDownload="false" />
+    }
+
+    <footer class="cat-card__footer">
+        <div class="cat-card__actions">
+            <button type="button" class="cat-btn-sm cat-btn-sm--ink" @onclick="ReplayAsync">
+                <Icon Name="rotate-ccw" Size="14" />
+                <span>Replay</span>
+            </button>
+            <button type="button" class="cat-btn-sm" @onclick="() => _showCode = !_showCode">
+                <Icon Name="code" Size="14" />
+                <span>@(_showCode ? "Hide Code" : "Code & Prompt")</span>
+            </button>
+        </div>
+        <button type="button" class="cat-btn-sm" @onclick="CopyCssAsync">
+            <Icon Name="copy" Size="14" />
+            <span>Copy CSS</span>
+        </button>
+    </footer>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public DynamicMotionSpecimen Item { get; set; } = default!;
+    [Parameter] public double Speed { get; set; } = 1.0;
+
+    private ElementReference _stageRef;
+    private IJSObjectReference? _module;
+    private bool _showCode;
+    private double _initializedSpeed = -1;
+    private string? _initializedKey;
+
+    private CodeExportBundle ExportBundle => CodeExportService.BuildForDynamicMotion(Item);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender || _initializedKey != Item.DemoKey || Math.Abs(_initializedSpeed - Speed) > 0.001)
+        {
+            _initializedKey = Item.DemoKey;
+            _initializedSpeed = Speed;
+            try
+            {
+                _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
+                await _module.InvokeVoidAsync("initDynamicMotionStage", _stageRef, Item.DemoKey, Speed);
+            }
+            catch (JSDisconnectedException) { }
+        }
+    }
+
+    private async Task ReplayAsync()
+    {
+        _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
+        await _module.InvokeVoidAsync("replayDynamicMotion", _stageRef, Item.DemoKey, Speed);
+    }
+
+    private async Task CopyCssAsync()
+    {
+        _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");
+        await _module.InvokeAsync<bool>("copyToClipboard", Item.CssSnippet);
+        Toasts.Show($"Copied {Item.Title} CSS");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.InvokeVoidAsync("disposeDynamicMotionStage", _stageRef);
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException) { }
+        }
+    }
+}

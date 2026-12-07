@@ -52,7 +52,21 @@
 
     @if (_loading)
     {
-        <div class="empty-state"><p>Loading harmonious color palettes...</p></div>
+        <p role="status" class="sr-only">Loading harmonious color palettes...</p>
+        <div class="cat-grid">
+            @for (var i = 0; i < 6; i++)
+            {
+                <div class="cat-skeleton" aria-hidden="true"></div>
+            }
+        </div>
+    }
+    else if (!string.IsNullOrWhiteSpace(_loadError) && _palettes.Count == 0)
+    {
+        <div class="empty-state" role="alert">
+            <h2 style="font-size: var(--step-lead);">Could not load color palettes</h2>
+            <p style="color: var(--muted);">@_loadError</p>
+            <button type="button" class="btn-primary" @onclick="() => LoadAsync(forceRefresh: true)">Retry</button>
+        </div>
     }
     else if (FilteredPalettes.Count == 0)
     {
@@ -144,6 +158,7 @@
     private readonly PaletteFilterCriteria _filters = new();
     private IReadOnlyList<ColorPaletteRecord> _palettes = [];
     private bool _loading = true;
+    private string? _loadError;
 
     private ElementReference _rootRef;
     private IJSObjectReference? _module;
@@ -158,7 +173,15 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _palettes = await Catalog.GetPalettesAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync(bool forceRefresh = false)
+    {
+        _loading = true;
+        _loadError = null;
+        _palettes = await Catalog.GetPalettesAsync(forceRefresh);
+        _loadError = Catalog.LastError;
         _loading = false;
     }
 

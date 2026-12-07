@@ -1,0 +1,353 @@
+<div id="@ElementId"
+     class="block-canvas"
+     data-ui
+     data-scheme="@Config.ThemeMode"
+     style="@RootStyle">
+    @if (Config.Blocks.Count == 0)
+    {
+        <div class="block-empty @(_dragOverEnd ? "is-drag-over" : string.Empty)"
+             @ondragover:preventDefault
+             @ondragenter="() => _dragOverEnd = true"
+             @ondragleave="() => _dragOverEnd = false"
+             @ondrop="HandleDropAtEndAsync">
+            <Icon Name="layers" Size="24" />
+            <p class="block-empty__title">Start composing your page</p>
+            <p class="block-empty__sub">Click or drag any component from the Blocks panel, or load a starter page preset.</p>
+        </div>
+    }
+    else
+    {
+        @for (var index = 0; index < Config.Blocks.Count; index++)
+        {
+            var i = index;
+            var block = Config.Blocks[i];
+            var isSelected = string.Equals(SelectedBlockId, block.Id, StringComparison.Ordinal);
+            var isDragOver = _dragOverIndex == i;
+
+            <div class="block-item @(isSelected ? "is-selected" : string.Empty) @(isDragOver ? "is-drag-over" : string.Empty)"
+                 draggable="true"
+                 @onclick="() => OnSelectBlock.InvokeAsync(block.Id)"
+                 @ondragstart="() => HandleDragStart(i)"
+                 @ondragend="HandleDragEnd"
+                 @ondragover:preventDefault
+                 @ondragenter="() => _dragOverIndex = i"
+                 @ondragleave="() => { if (_dragOverIndex == i) _dragOverIndex = null; }"
+                 @ondrop="() => HandleDropOnBlockAsync(i)">
+
+                <div class="block-item__bar" @onclick:stopPropagation="true">
+                    <span class="block-item__tag">
+                        <Icon Name="grip" Size="12" />
+                        <span>@Capitalize(block.Type)</span>
+                    </span>
+                    <div class="block-item__tools">
+                        <button type="button"
+                                class="block-tool-btn"
+                                title="Move up"
+                                aria-label="Move @block.Type up"
+                                disabled="@(i == 0)"
+                                @onclick="() => OnReorderBlock.InvokeAsync((i, i - 1))">
+                            <Icon Name="arrow-up" Size="13" />
+                        </button>
+                        <button type="button"
+                                class="block-tool-btn"
+                                title="Move down"
+                                aria-label="Move @block.Type down"
+                                disabled="@(i == Config.Blocks.Count - 1)"
+                                @onclick="() => OnReorderBlock.InvokeAsync((i, i + 1))">
+                            <Icon Name="arrow-down" Size="13" />
+                        </button>
+                        <button type="button"
+                                class="block-tool-btn"
+                                title="Duplicate block"
+                                aria-label="Duplicate @block.Type"
+                                @onclick="() => OnDuplicateBlock.InvokeAsync(block.Id)">
+                            <Icon Name="copy" Size="13" />
+                        </button>
+                        <button type="button"
+                                class="block-tool-btn block-tool-btn--danger"
+                                title="Delete block"
+                                aria-label="Delete @block.Type"
+                                @onclick="() => OnDeleteBlock.InvokeAsync(block.Id)">
+                            <Icon Name="trash" Size="13" />
+                        </button>
+                    </div>
+                </div>
+
+                <div class="blk-section @(block.Variant == "centered" ? "is-centered" : string.Empty)">
+                    @switch (block.Type)
+                    {
+                        case "navbar":
+                            <header class="blk-nav" style="border-color: color-mix(in srgb, @Config.TextHex 14%, transparent);">
+                                <span class="blk-nav__brand" style="font-family: @HeadingFontCss;">
+                                    <span class="tpl-brand-dot" style="background-color: @Config.AccentHex;"></span>
+                                    <span>@block.Heading</span>
+                                </span>
+                                <nav class="blk-nav__links" aria-label="Preview nav">
+                                    @foreach (var item in block.Items)
+                                    {
+                                        <span style="color: @Config.MutedHex;">@item.Title</span>
+                                    }
+                                </nav>
+                                @if (!string.IsNullOrWhiteSpace(block.PrimaryCta))
+                                {
+                                    <span class="blk-btn-sm" style="background-color: @Config.PrimaryHex; color: @Config.BgHex; border-radius: @(Config.RadiusPx)px;">
+                                        @block.PrimaryCta
+                                    </span>
+                                }
+                            </header>
+                            break;
+
+                        case "hero":
+                            <div class="blk-hero">
+                                @if (!string.IsNullOrWhiteSpace(block.Eyebrow))
+                                {
+                                    <span class="blk-eyebrow" style="color: @Config.AccentHex;">@block.Eyebrow</span>
+                                }
+                                <h2 class="blk-h2" style="font-family: @HeadingFontCss;">@block.Heading</h2>
+                                @if (!string.IsNullOrWhiteSpace(block.Body))
+                                {
+                                    <p class="blk-sub" style="color: @Config.MutedHex;">@block.Body</p>
+                                }
+                                <div class="blk-actions">
+                                    @if (!string.IsNullOrWhiteSpace(block.PrimaryCta))
+                                    {
+                                        <span class="blk-btn" style="background-color: @Config.PrimaryHex; color: @Config.BgHex; border-radius: @(Config.RadiusPx)px;">@block.PrimaryCta</span>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(block.SecondaryCta))
+                                    {
+                                        <span class="blk-btn" style="background-color: @Config.SurfaceHex; color: @Config.TextHex; border-radius: @(Config.RadiusPx)px;">@block.SecondaryCta</span>
+                                    }
+                                </div>
+                            </div>
+                            break;
+
+                        case "stats":
+                            <div class="blk-wrap">
+                                @if (!string.IsNullOrWhiteSpace(block.Heading))
+                                {
+                                    <h3 class="blk-h3" style="font-family: @HeadingFontCss;">@block.Heading</h3>
+                                }
+                                <div class="blk-grid-3">
+                                    @foreach (var item in block.Items)
+                                    {
+                                        <div class="blk-card" style="background-color: @Config.SurfaceHex; border-radius: @(Config.RadiusPx)px;">
+                                            <span class="blk-muted" style="color: @Config.MutedHex;">@item.Title</span>
+                                            <strong class="blk-stat-val">@item.Value</strong>
+                                            @if (!string.IsNullOrWhiteSpace(item.Subtitle))
+                                            {
+                                                <span class="blk-muted" style="color: @Config.MutedHex;">@item.Subtitle</span>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                            break;
+
+                        case "bento":
+                            <div class="blk-wrap">
+                                @if (!string.IsNullOrWhiteSpace(block.Eyebrow))
+                                {
+                                    <span class="blk-eyebrow" style="color: @Config.AccentHex;">@block.Eyebrow</span>
+                                }
+                                <h3 class="blk-h3" style="font-family: @HeadingFontCss;">@block.Heading</h3>
+                                <div class="blk-grid-3">
+                                    @foreach (var item in block.Items)
+                                    {
+                                        <div class="blk-card" style="background-color: @Config.SurfaceHex; border-radius: @(Config.RadiusPx)px;">
+                                            @if (!string.IsNullOrWhiteSpace(item.Value))
+                                            {
+                                                <span class="blk-eyebrow" style="color: @Config.AccentHex;">@item.Value</span>
+                                            }
+                                            <strong>@item.Title</strong>
+                                            <p class="blk-muted" style="color: @Config.MutedHex;">@item.Subtitle</p>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                            break;
+
+                        case "pricing":
+                            <div class="blk-wrap">
+                                <h3 class="blk-h3" style="font-family: @HeadingFontCss;">@block.Heading</h3>
+                                <div class="blk-grid-3">
+                                    @for (var t = 0; t < block.Items.Count; t++)
+                                    {
+                                        var tier = block.Items[t];
+                                        var featured = t == 1;
+                                        <div class="blk-card"
+                                             style="background-color: @(featured ? Config.PrimaryHex : Config.SurfaceHex); color: @(featured ? Config.BgHex : Config.TextHex); border-radius: @(Config.RadiusPx)px;">
+                                            <span class="blk-muted" style="color: @(featured ? Config.AccentHex : Config.MutedHex);">@tier.Title</span>
+                                            <strong class="blk-stat-val">@tier.Value</strong>
+                                            <span class="blk-muted" style="color: @(featured ? Config.BgHex : Config.MutedHex); opacity: @(featured ? "0.85" : "1");">@tier.Subtitle</span>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                            break;
+
+                        case "testimonials":
+                            <div class="blk-wrap">
+                                <h3 class="blk-h3" style="font-family: @HeadingFontCss;">@block.Heading</h3>
+                                <div class="blk-grid-2">
+                                    @foreach (var q in block.Items)
+                                    {
+                                        <blockquote class="blk-card blk-quote" style="background-color: @Config.SurfaceHex; border-radius: @(Config.RadiusPx)px;">
+                                            <p>“@q.Subtitle”</p>
+                                            <footer>
+                                                <strong>@q.Title</strong>
+                                                <span style="color: @Config.MutedHex;"> · @q.Value</span>
+                                            </footer>
+                                        </blockquote>
+                                    }
+                                </div>
+                            </div>
+                            break;
+
+                        case "faq":
+                            <div class="blk-wrap">
+                                <h3 class="blk-h3" style="font-family: @HeadingFontCss;">@block.Heading</h3>
+                                <div class="blk-stack">
+                                    @foreach (var qa in block.Items)
+                                    {
+                                        <div class="blk-card" style="background-color: @Config.SurfaceHex; border-radius: @(Config.RadiusPx)px;">
+                                            <strong>@qa.Title</strong>
+                                            <p class="blk-muted" style="color: @Config.MutedHex; margin-top: 4px;">@qa.Subtitle</p>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                            break;
+
+                        case "cta":
+                            var accentBg = block.Variant == "accent";
+                            <div class="blk-cta"
+                                 style="background-color: @(accentBg ? Config.PrimaryHex : Config.SurfaceHex); color: @(accentBg ? Config.BgHex : Config.TextHex); border-radius: @(Config.RadiusPx + 2)px;">
+                                <div>
+                                    @if (!string.IsNullOrWhiteSpace(block.Eyebrow))
+                                    {
+                                        <span class="blk-eyebrow" style="color: @Config.AccentHex;">@block.Eyebrow</span>
+                                    }
+                                    <h3 class="blk-h3" style="font-family: @HeadingFontCss;">@block.Heading</h3>
+                                    @if (!string.IsNullOrWhiteSpace(block.Body))
+                                    {
+                                        <p class="blk-muted" style="color: @(accentBg ? Config.BgHex : Config.MutedHex); opacity: @(accentBg ? "0.85" : "1");">@block.Body</p>
+                                    }
+                                </div>
+                                <div class="blk-actions">
+                                    @if (!string.IsNullOrWhiteSpace(block.PrimaryCta))
+                                    {
+                                        <span class="blk-btn" style="background-color: @Config.AccentHex; color: @AccentInkHex; border-radius: @(Config.RadiusPx)px;">@block.PrimaryCta</span>
+                                    }
+                                </div>
+                            </div>
+                            break;
+
+                        case "footer":
+                            <footer class="blk-footer" style="border-color: color-mix(in srgb, @Config.TextHex 14%, transparent);">
+                                <div>
+                                    <strong style="font-family: @HeadingFontCss;">@block.Heading</strong>
+                                    <p class="blk-muted" style="color: @Config.MutedHex;">@block.Body</p>
+                                </div>
+                                <div class="blk-nav__links">
+                                    @foreach (var link in block.Items)
+                                    {
+                                        <span style="color: @Config.MutedHex;">@link.Title</span>
+                                    }
+                                </div>
+                            </footer>
+                            break;
+                    }
+                </div>
+            </div>
+        }
+
+        <div class="block-drop-end @(_dragOverEnd ? "is-drag-over" : string.Empty)"
+             @ondragover:preventDefault
+             @ondragenter="() => _dragOverEnd = true"
+             @ondragleave="() => _dragOverEnd = false"
+             @ondrop="HandleDropAtEndAsync">
+            Drop component here to append at bottom
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string ElementId { get; set; } = "editor-canvas";
+    [Parameter, EditorRequired] public DesignConfig Config { get; set; } = default!;
+    [Parameter] public string HeadingFontCss { get; set; } = "'League Spartan', sans-serif";
+    [Parameter] public string BodyFontCss { get; set; } = "'Figtree', sans-serif";
+    [Parameter] public string? SelectedBlockId { get; set; }
+    [Parameter] public string? DraggedPaletteType { get; set; }
+    [Parameter] public EventCallback<string> OnSelectBlock { get; set; }
+    [Parameter] public EventCallback<(int FromIndex, int ToIndex)> OnReorderBlock { get; set; }
+    [Parameter] public EventCallback<(string BlockType, int InsertIndex)> OnDropNewBlock { get; set; }
+    [Parameter] public EventCallback<string> OnDuplicateBlock { get; set; }
+    [Parameter] public EventCallback<string> OnDeleteBlock { get; set; }
+
+    private int? _draggedBlockIndex;
+    private int? _dragOverIndex;
+    private bool _dragOverEnd;
+
+    private string RootStyle =>
+        $"background-color: {Config.BgHex}; color: {Config.TextHex}; font-family: {BodyFontCss}; border-radius: {Config.RadiusPx + 6}px;";
+
+    private string AccentInkHex =>
+        ColorContrastHelper.CalculateRatio("#181715", Config.AccentHex)
+        >= ColorContrastHelper.CalculateRatio("#FFFFFF", Config.AccentHex)
+            ? "#181715"
+            : "#FFFFFF";
+
+    private void HandleDragStart(int index) => _draggedBlockIndex = index;
+
+    private void HandleDragEnd()
+    {
+        _draggedBlockIndex = null;
+        _dragOverIndex = null;
+        _dragOverEnd = false;
+    }
+
+    private async Task HandleDropOnBlockAsync(int targetIndex)
+    {
+        _dragOverIndex = null;
+        _dragOverEnd = false;
+
+        if (!string.IsNullOrWhiteSpace(DraggedPaletteType))
+        {
+            await OnDropNewBlock.InvokeAsync((DraggedPaletteType!, targetIndex));
+            return;
+        }
+
+        if (_draggedBlockIndex.HasValue && _draggedBlockIndex.Value != targetIndex)
+        {
+            await OnReorderBlock.InvokeAsync((_draggedBlockIndex.Value, targetIndex));
+        }
+
+        _draggedBlockIndex = null;
+    }
+
+    private async Task HandleDropAtEndAsync()
+    {
+        _dragOverIndex = null;
+        _dragOverEnd = false;
+
+        if (!string.IsNullOrWhiteSpace(DraggedPaletteType))
+        {
+            await OnDropNewBlock.InvokeAsync((DraggedPaletteType!, Config.Blocks.Count));
+            return;
+        }
+
+        if (_draggedBlockIndex.HasValue && Config.Blocks.Count > 0)
+        {
+            var last = Config.Blocks.Count - 1;
+            if (_draggedBlockIndex.Value != last)
+            {
+                await OnReorderBlock.InvokeAsync((_draggedBlockIndex.Value, last));
+            }
+        }
+
+        _draggedBlockIndex = null;
+    }
+
+    private static string Capitalize(string v) =>
+        string.IsNullOrWhiteSpace(v) ? string.Empty : char.ToUpperInvariant(v[0]) + v[1..].ToLowerInvariant();
+}

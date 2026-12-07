@@ -56,6 +56,259 @@ public sealed class DesignConfig
 
     [JsonPropertyName("imageAlt")]
     public string? ImageAlt { get; set; }
+
+    [JsonPropertyName("blocks")]
+    public List<EditorBlock> Blocks { get; set; } = [];
+}
+
+public sealed class EditorBlockItem
+{
+    [JsonPropertyName("title")]
+    public string Title { get; set; } = string.Empty;
+
+    [JsonPropertyName("value")]
+    public string Value { get; set; } = string.Empty;
+
+    [JsonPropertyName("subtitle")]
+    public string Subtitle { get; set; } = string.Empty;
+}
+
+public sealed class EditorBlock
+{
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
+
+    [JsonPropertyName("type")]
+    public string Type { get; set; } = "hero";
+
+    [JsonPropertyName("variant")]
+    public string Variant { get; set; } = "default";
+
+    [JsonPropertyName("eyebrow")]
+    public string Eyebrow { get; set; } = string.Empty;
+
+    [JsonPropertyName("heading")]
+    public string Heading { get; set; } = string.Empty;
+
+    [JsonPropertyName("body")]
+    public string Body { get; set; } = string.Empty;
+
+    [JsonPropertyName("primaryCta")]
+    public string PrimaryCta { get; set; } = string.Empty;
+
+    [JsonPropertyName("secondaryCta")]
+    public string SecondaryCta { get; set; } = string.Empty;
+
+    [JsonPropertyName("items")]
+    public List<EditorBlockItem> Items { get; set; } = [];
+}
+
+public static class EditorBlockFactory
+{
+    public static IReadOnlyList<(string Type, string Label, string Hint)> Palette { get; } =
+    [
+        ("navbar", "Navbar", "Brand + nav links"),
+        ("hero", "Hero", "Headline + CTAs"),
+        ("stats", "Stats / KPI", "3 metric cards"),
+        ("bento", "Feature Bento", "Grid highlights"),
+        ("pricing", "Pricing", "Tier comparison"),
+        ("testimonials", "Testimonials", "Customer quotes"),
+        ("faq", "FAQ", "Q&A stack"),
+        ("cta", "CTA Banner", "Closing action"),
+        ("footer", "Footer", "Links + copyright")
+    ];
+
+    public static EditorBlock Create(string type) => type.ToLowerInvariant() switch
+    {
+        "navbar" => new EditorBlock
+        {
+            Type = "navbar",
+            Heading = "Atelier Studio",
+            PrimaryCta = "Get started",
+            Items =
+            [
+                new() { Title = "Product" },
+                new() { Title = "Pricing" },
+                new() { Title = "Docs" }
+            ]
+        },
+        "stats" => new EditorBlock
+        {
+            Type = "stats",
+            Eyebrow = "Performance",
+            Heading = "Operational telemetry",
+            Items =
+            [
+                new() { Title = "Monthly Revenue", Value = "$48,920", Subtitle = "+14.2% vs last cycle" },
+                new() { Title = "Active Teams", Value = "1,420", Subtitle = "Across 34 regions" },
+                new() { Title = "Net Retention", Value = "98.4%", Subtitle = "Rolling 90-day" }
+            ]
+        },
+        "bento" => new EditorBlock
+        {
+            Type = "bento",
+            Eyebrow = "Capabilities",
+            Heading = "Everything wired to shared tokens",
+            Items =
+            [
+                new() { Title = "Live Token Engine", Value = "CSS + TSX", Subtitle = "Zero-runtime variable updates across light and dark modes." },
+                new() { Title = "Contrast Guard", Value = "WCAG AAA", Subtitle = "Automatic ratio verification on every surface pair." },
+                new() { Title = "Spring Physics", Value = "60fps", Subtitle = "GPU-composited motion with reduced-motion fallback." }
+            ]
+        },
+        "pricing" => new EditorBlock
+        {
+            Type = "pricing",
+            Eyebrow = "Plans",
+            Heading = "Predictable licensing",
+            PrimaryCta = "Choose Studio",
+            Items =
+            [
+                new() { Title = "Solo", Value = "$0", Subtitle = "3 boards · Local export" },
+                new() { Title = "Studio", Value = "$19", Subtitle = "Unlimited remixes · Team sync" },
+                new() { Title = "Agency", Value = "$49", Subtitle = "Shared libraries · Priority support" }
+            ]
+        },
+        "testimonials" => new EditorBlock
+        {
+            Type = "testimonials",
+            Eyebrow = "Proof",
+            Heading = "Trusted by product teams",
+            Items =
+            [
+                new() { Title = "Maya Lin", Value = "Staff Designer, Relay", Subtitle = "Cut design-to-TSX handoff from two days to twenty minutes." },
+                new() { Title = "Jonas Weber", Value = "Frontend Lead, Northwind", Subtitle = "Every exported token matches our production CSS variables cleanly." }
+            ]
+        },
+        "faq" => new EditorBlock
+        {
+            Type = "faq",
+            Eyebrow = "Questions",
+            Heading = "Before you ship",
+            Items =
+            [
+                new() { Title = "Can I export framework-agnostic TypeScript?", Subtitle = "Yes — every page exports HTML+CSS, React TSX, vanilla TypeScript, and an AI prompt." },
+                new() { Title = "Are saved compositions stored per account?", Subtitle = "Yes — remixes save directly to your Supabase workspace." }
+            ]
+        },
+        "cta" => new EditorBlock
+        {
+            Type = "cta",
+            Variant = "accent",
+            Eyebrow = "Ready to ship",
+            Heading = "Start with calibrated tokens today",
+            Body = "Export clean HTML, typed React components, or an AI-ready spec in one click.",
+            PrimaryCta = "Launch workspace",
+            SecondaryCta = "Inspect code"
+        },
+        "footer" => new EditorBlock
+        {
+            Type = "footer",
+            Heading = "Atelier Studio",
+            Body = "© 2026 UI/UX Maxxing · Built with calibrated tokens",
+            Items =
+            [
+                new() { Title = "Privacy" },
+                new() { Title = "Terms" },
+                new() { Title = "Status" }
+            ]
+        },
+        _ => new EditorBlock
+        {
+            Type = "hero",
+            Eyebrow = "Design System",
+            Heading = "Interface architecture built to remix",
+            Body = "Compose responsive sections, swap typography and harmonious palettes live, and export production code.",
+            PrimaryCta = "Start building",
+            SecondaryCta = "Browse catalog"
+        }
+    };
+
+    public static List<EditorBlock> CreatePreset(string presetKey, DesignConfig current)
+    {
+        if (presetKey == "analytics-overview")
+        {
+            return
+            [
+                Create("navbar"),
+                Create("hero"),
+                Create("stats"),
+                Create("bento"),
+                Create("footer")
+            ];
+        }
+
+        if (presetKey == "portfolio-showcase")
+        {
+            return
+            [
+                Create("navbar"),
+                Create("hero"),
+                Create("bento"),
+                Create("testimonials"),
+                Create("cta"),
+                Create("footer")
+            ];
+        }
+
+        if (presetKey == "from-current")
+        {
+            var nav = Create("navbar");
+            if (!string.IsNullOrWhiteSpace(current.BrandName))
+            {
+                nav.Heading = current.BrandName;
+            }
+            if (!string.IsNullOrWhiteSpace(current.PrimaryCta))
+            {
+                nav.PrimaryCta = current.PrimaryCta;
+            }
+
+            var hero = Create("hero");
+            hero.Eyebrow = string.IsNullOrWhiteSpace(current.BrandName) ? "Specimen" : current.BrandName;
+            if (!string.IsNullOrWhiteSpace(current.Headline))
+            {
+                hero.Heading = current.Headline;
+            }
+            if (!string.IsNullOrWhiteSpace(current.Subheadline))
+            {
+                hero.Body = current.Subheadline;
+            }
+            if (!string.IsNullOrWhiteSpace(current.PrimaryCta))
+            {
+                hero.PrimaryCta = current.PrimaryCta;
+            }
+            if (!string.IsNullOrWhiteSpace(current.SecondaryCta))
+            {
+                hero.SecondaryCta = current.SecondaryCta;
+            }
+
+            var footer = Create("footer");
+            if (!string.IsNullOrWhiteSpace(current.BrandName))
+            {
+                footer.Heading = current.BrandName;
+            }
+
+            return
+            [
+                nav,
+                hero,
+                Create("stats"),
+                Create("cta"),
+                footer
+            ];
+        }
+
+        return
+        [
+            Create("navbar"),
+            Create("hero"),
+            Create("stats"),
+            Create("bento"),
+            Create("pricing"),
+            Create("cta"),
+            Create("footer")
+        ];
+    }
 }
 
 [Table("designs")]

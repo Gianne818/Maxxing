@@ -62,41 +62,68 @@
                 </div>
             </div>
 
-            <div style="display: flex; flex-direction: column; gap: 18px;">
-                <div>
-                    <h2 style="font-size: 1rem;">Overview</h2>
-                    <p style="margin-top: 6px; font-size: var(--step-small); color: var(--muted); line-height: 1.5;">
-                        @Design.Description
-                    </p>
+            <div style="display: flex; flex-direction: column; gap: 18px; min-width: 0;">
+                <div class="detail-view-switch" role="tablist" aria-label="Design inspector view">
+                    <button type="button"
+                            role="tab"
+                            class="cat-btn-sm @(_detailView == "specs" ? "cat-btn-sm--ink" : string.Empty)"
+                            aria-selected="@(_detailView == "specs" ? "true" : "false")"
+                            @onclick='() => _detailView = "specs"'>
+                        Specs &amp; Tokens
+                    </button>
+                    <button type="button"
+                            role="tab"
+                            class="cat-btn-sm @(_detailView == "code" ? "cat-btn-sm--ink" : string.Empty)"
+                            aria-selected="@(_detailView == "code" ? "true" : "false")"
+                            @onclick='() => _detailView = "code"'>
+                        <Icon Name="code" Size="14" />
+                        <span>Code &amp; Prompt</span>
+                    </button>
                 </div>
 
-                <div>
-                    <h2 style="font-size: 1rem;">Fonts used</h2>
-                    <div class="cat-card__meta" style="margin-top: 8px;">
-                        @foreach (var fontName in Design.FontsUsed)
-                        {
-                            <span class="cat-chip">@fontName</span>
-                        }
+                @if (_detailView == "code")
+                {
+                    <CodeExportPanel Bundle="@ExportBundle"
+                                     FileBaseName="@Design.Title"
+                                     Compact="true" />
+                }
+                else
+                {
+                    <div>
+                        <h2 style="font-size: 1rem;">Overview</h2>
+                        <p style="margin-top: 6px; font-size: var(--step-small); color: var(--muted); line-height: 1.5;">
+                            @Design.Description
+                        </p>
                     </div>
-                </div>
 
-                <div>
-                    <h2 style="font-size: 1rem;">Color tokens (click to copy)</h2>
-                    <div class="detail-swatches" style="margin-top: 8px;">
-                        @foreach (var swatch in GetSwatches(cfg))
-                        {
-                            <button type="button"
-                                    class="swatch-btn"
-                                    @onclick="() => CopyHexAsync(swatch.Label, swatch.Hex)">
-                                <span style="display: inline-flex; align-items: center; gap: 7px;">
-                                    <span class="swatch-btn__chip" style="background-color: @swatch.Hex;"></span>
-                                    <span>@swatch.Label</span>
-                                </span>
-                                <span style="color: var(--muted);">@swatch.Hex</span>
-                            </button>
-                        }
+                    <div>
+                        <h2 style="font-size: 1rem;">Fonts used</h2>
+                        <div class="cat-card__meta" style="margin-top: 8px;">
+                            @foreach (var fontName in Design.FontsUsed)
+                            {
+                                <span class="cat-chip">@fontName</span>
+                            }
+                        </div>
                     </div>
-                </div>
+
+                    <div>
+                        <h2 style="font-size: 1rem;">Color tokens (click to copy)</h2>
+                        <div class="detail-swatches" style="margin-top: 8px;">
+                            @foreach (var swatch in GetSwatches(cfg))
+                            {
+                                <button type="button"
+                                        class="swatch-btn"
+                                        @onclick="() => CopyHexAsync(swatch.Label, swatch.Hex)">
+                                    <span style="display: inline-flex; align-items: center; gap: 7px;">
+                                        <span class="swatch-btn__chip" style="background-color: @swatch.Hex;"></span>
+                                        <span>@swatch.Label</span>
+                                    </span>
+                                    <span style="color: var(--muted);">@swatch.Hex</span>
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
 
                 <div style="display: flex; flex-direction: column; gap: 10px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);">
                     <a class="btn-primary" href="@($"/editor?designId={Design.Id}")" style="width: 100%; justify-content: center;">
@@ -129,6 +156,17 @@
     private DotNetObjectReference<DesignDetailDialog>? _selfRef;
     private Guid? _lastOpenedId;
     private string? _previewModeOverride;
+    private string _detailView = "specs";
+
+    private FontRecord? HeadingFontRecord => Fonts.FirstOrDefault(f =>
+        string.Equals(f.Name, EffectiveConfig.HeadingFont, StringComparison.OrdinalIgnoreCase));
+
+    private FontRecord? BodyFontRecord => Fonts.FirstOrDefault(f =>
+        string.Equals(f.Name, EffectiveConfig.BodyFont, StringComparison.OrdinalIgnoreCase));
+
+    private CodeExportBundle ExportBundle => Design is null
+        ? new CodeExportBundle(string.Empty, string.Empty, string.Empty, string.Empty)
+        : CodeExportService.BuildForDesign(Design.Title, Design.TemplateKey, EffectiveConfig, HeadingFontRecord, BodyFontRecord);
 
     private DesignConfig EffectiveConfig
     {
@@ -179,6 +217,7 @@
         {
             _lastOpenedId = Design.Id;
             _previewModeOverride = null;
+            _detailView = "specs";
             try
             {
                 _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/maxxing.bundle.js");

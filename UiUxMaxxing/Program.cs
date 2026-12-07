@@ -1,5 +1,6 @@
 using DotNetEnv;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.HttpOverrides;
 using UiUxMaxxing.Components;
 using UiUxMaxxing.Models;
 using UiUxMaxxing.Services;
@@ -17,6 +18,13 @@ builder.Services.Configure<SupabaseOptions>(options =>
         ?? Environment.GetEnvironmentVariable("SUPABASE_ANON_KEY")
         ?? builder.Configuration["Supabase:PublishableKey"]
         ?? string.Empty;
+});
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
 });
 
 builder.Services.AddRazorComponents()
@@ -92,6 +100,8 @@ if (args.Contains("--verify-supabase", StringComparer.OrdinalIgnoreCase))
     return;
 }
 
+app.UseForwardedHeaders();
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
@@ -103,5 +113,7 @@ app.MapStaticAssets();
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
+
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 app.Run();

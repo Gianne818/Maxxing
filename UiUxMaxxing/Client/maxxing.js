@@ -790,3 +790,266 @@ export async function extractDominantColors(dataUrl, count = 5) {
     img.src = dataUrl;
   });
 }
+
+// ── Phase 3: Dynamic Motion Interactive Stages ─────────────────────────────
+const dynamicStageCleanups = new WeakMap();
+
+export function disposeDynamicMotionStage(root) {
+  if (!root) return;
+  const cleanup = dynamicStageCleanups.get(root);
+  if (typeof cleanup === "function") {
+    cleanup();
+    dynamicStageCleanups.delete(root);
+  }
+}
+
+export function initDynamicMotionStage(root, demoKey, speed = 1) {
+  if (!root) return;
+  disposeDynamicMotionStage(root);
+
+  const ac = new AbortController();
+  const { signal } = ac;
+  const reduced = prefersReducedMotion();
+  const durScale = speed > 0 ? 1 / speed : 1;
+
+  if (demoKey === "magnetic-pill") {
+    const btn = root.querySelector('[data-dyn="magnetic-btn"]');
+    if (btn) {
+      btn.addEventListener("pointermove", (e) => {
+        if (reduced) return;
+        const rect = btn.getBoundingClientRect();
+        const dx = Math.max(-14, Math.min(14, (e.clientX - (rect.left + rect.width / 2)) * 0.28));
+        const dy = Math.max(-10, Math.min(10, (e.clientY - (rect.top + rect.height / 2)) * 0.28));
+        animate(btn, { x: dx, y: dy }, { type: "spring", bounce: 0, duration: 0.18 * durScale });
+      }, { signal });
+      btn.addEventListener("pointerleave", () => {
+        if (reduced) return;
+        animate(btn, { x: 0, y: 0, scale: 1 }, { type: "spring", bounce: 0.25, duration: 0.42 * durScale });
+      }, { signal });
+      btn.addEventListener("pointerdown", () => {
+        if (reduced) return;
+        animate(btn, { scale: 0.96 }, { duration: 0.1 * durScale, ease: [0.22, 1, 0.36, 1] });
+      }, { signal });
+      btn.addEventListener("pointerup", () => {
+        if (reduced) return;
+        animate(btn, { scale: 1 }, { type: "spring", bounce: 0.2, duration: 0.28 * durScale });
+      }, { signal });
+    }
+  } else if (demoKey === "morphing-tabs") {
+    const tabs = [...root.querySelectorAll('[data-dyn="tab"]')];
+    const pill = root.querySelector('[data-dyn="tab-pill"]');
+    const movePill = (target, instant = false) => {
+      if (!pill || !target) return;
+      const x = target.offsetLeft - 4;
+      const w = target.offsetWidth;
+      if (reduced || instant) {
+        pill.style.width = `${w}px`;
+        pill.style.transform = `translateX(${x}px)`;
+      } else {
+        animate(pill, { x, width: w }, { type: "spring", bounce: 0.16, duration: 0.34 * durScale });
+      }
+      tabs.forEach((t) => t.setAttribute("aria-selected", t === target ? "true" : "false"));
+    };
+
+    if (tabs.length > 0) {
+      const activeTab = tabs.find((t) => t.getAttribute("aria-selected") === "true") || tabs[0];
+      requestAnimationFrame(() => movePill(activeTab, true));
+      tabs.forEach((tab) => {
+        tab.addEventListener("click", () => movePill(tab, false), { signal });
+      });
+    }
+  } else if (demoKey === "tilt-card-3d") {
+    const card = root.querySelector('[data-dyn="tilt-card"]');
+    const sheen = root.querySelector('[data-dyn="tilt-sheen"]');
+    if (card) {
+      card.addEventListener("pointermove", (e) => {
+        if (reduced) return;
+        const rect = card.getBoundingClientRect();
+        const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        const ny = ((e.clientY - rect.top) / rect.height) * 2 - 1;
+        const rx = -ny * 9;
+        const ry = nx * 10;
+        animate(card, { rotateX: rx, rotateY: ry }, { type: "spring", bounce: 0, duration: 0.2 * durScale });
+        if (sheen) {
+          animate(sheen, { x: nx * 24, y: ny * 14, opacity: 0.24 }, { duration: 0.18 * durScale });
+        }
+      }, { signal });
+      card.addEventListener("pointerleave", () => {
+        if (reduced) return;
+        animate(card, { rotateX: 0, rotateY: 0 }, { type: "spring", bounce: 0.15, duration: 0.42 * durScale });
+        if (sheen) {
+          animate(sheen, { x: 0, y: 0, opacity: 0.08 }, { duration: 0.3 * durScale });
+        }
+      }, { signal });
+    }
+  } else if (demoKey === "magnification-dock") {
+    const dock = root.querySelector('[data-dyn="dock"]');
+    const items = [...root.querySelectorAll('[data-dyn="dock-item"]')];
+    if (dock && items.length > 0) {
+      const applyWave = (activeIndex) => {
+        if (reduced) return;
+        items.forEach((item, idx) => {
+          const dist = Math.abs(idx - activeIndex);
+          const scale = dist === 0 ? 1.36 : dist === 1 ? 1.16 : 1;
+          const y = dist === 0 ? -7 : dist === 1 ? -2 : 0;
+          animate(item, { scale, y }, { type: "spring", bounce: 0.18, duration: 0.28 * durScale });
+        });
+      };
+      items.forEach((item, idx) => {
+        item.addEventListener("pointerenter", () => applyWave(idx), { signal });
+        item.addEventListener("focus", () => applyWave(idx), { signal });
+      });
+      const resetDock = () => {
+        if (reduced) return;
+        items.forEach((item) => {
+          animate(item, { scale: 1, y: 0 }, { type: "spring", bounce: 0.15, duration: 0.34 * durScale });
+        });
+      };
+      dock.addEventListener("pointerleave", resetDock, { signal });
+      dock.addEventListener("focusout", (e) => {
+        if (!dock.contains(e.relatedTarget)) resetDock();
+      }, { signal });
+    }
+  } else if (demoKey === "expanding-stack") {
+    const stack = root.querySelector('[data-dyn="stack"]');
+    const cards = [...root.querySelectorAll('[data-dyn="stack-card"]')];
+    const renderStack = (expanded, instant = false) => {
+      if (!stack) return;
+      stack.dataset.expanded = expanded ? "true" : "false";
+      cards.forEach((card, idx) => {
+        const y = expanded ? idx * 46 : idx * 8;
+        const scale = expanded ? 1 : 1 - idx * 0.045;
+        const opacity = expanded ? 1 : 1 - idx * 0.14;
+        if (reduced || instant) {
+          card.style.transform = `translateY(${y}px) scale(${scale})`;
+          card.style.opacity = String(opacity);
+        } else {
+          animate(card, { y, scale, opacity }, {
+            type: "spring",
+            bounce: 0.14,
+            duration: 0.38 * durScale,
+            delay: idx * 0.03 * durScale
+          });
+        }
+      });
+    };
+    if (stack && cards.length > 0) {
+      renderStack(stack.dataset.expanded === "true", true);
+      stack.addEventListener("click", () => {
+        renderStack(stack.dataset.expanded !== "true", false);
+      }, { signal });
+    }
+  } else if (demoKey === "rolling-counter") {
+    const btn = root.querySelector('[data-dyn="counter-btn"]');
+    const valEl = root.querySelector('[data-dyn="counter-val"]');
+    if (btn && valEl) {
+      btn.addEventListener("click", () => {
+        const current = Number(valEl.dataset.value || "1240");
+        const next = current + 128;
+        valEl.dataset.value = String(next);
+        valEl.textContent = next.toLocaleString("en-US");
+        if (!reduced) {
+          animate(valEl, { y: [10, 0], opacity: [0.35, 1] }, {
+            type: "spring",
+            bounce: 0.12,
+            duration: 0.32 * durScale
+          });
+        }
+      }, { signal });
+    }
+  } else if (demoKey === "morphing-command-pill") {
+    const pill = root.querySelector('[data-dyn="command-pill"]');
+    const toggle = root.querySelector('[data-dyn="pill-toggle"]');
+    const actions = [...root.querySelectorAll('[data-dyn="pill-action"]')];
+    const applyPillState = (open, instant = false) => {
+      if (!pill) return;
+      pill.dataset.open = open ? "true" : "false";
+      if (toggle) toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      actions.forEach((el, idx) => {
+        el.hidden = !open;
+        if (open && !reduced && !instant) {
+          animate(el, { opacity: [0, 1], x: [-8, 0] }, {
+            type: "spring",
+            bounce: 0.14,
+            duration: 0.28 * durScale,
+            delay: idx * 0.04 * durScale
+          });
+        }
+      });
+    };
+    if (pill && toggle) {
+      applyPillState(false, true);
+      toggle.addEventListener("click", () => {
+        applyPillState(pill.dataset.open !== "true", false);
+      }, { signal });
+    }
+  }
+
+  dynamicStageCleanups.set(root, () => ac.abort());
+}
+
+export function replayDynamicMotion(root, demoKey, speed = 1) {
+  if (!root || prefersReducedMotion()) return;
+  const durScale = speed > 0 ? 1 / speed : 1;
+
+  switch (demoKey) {
+    case "magnetic-pill": {
+      const btn = root.querySelector('[data-dyn="magnetic-btn"]');
+      if (btn) {
+        animate(btn, { x: [0, 10, -4, 0], y: [0, -4, 2, 0] }, { type: "spring", bounce: 0.25, duration: 0.55 * durScale });
+      }
+      break;
+    }
+    case "morphing-tabs": {
+      const tabs = [...root.querySelectorAll('[data-dyn="tab"]')];
+      const currentIdx = tabs.findIndex((t) => t.getAttribute("aria-selected") === "true");
+      const next = tabs[(currentIdx + 1) % Math.max(tabs.length, 1)];
+      if (next) next.click();
+      break;
+    }
+    case "tilt-card-3d": {
+      const card = root.querySelector('[data-dyn="tilt-card"]');
+      if (card) {
+        animate(card, { rotateX: [0, -8, 6, 0], rotateY: [0, 10, -8, 0] }, { duration: 0.72 * durScale, ease: [0.22, 1, 0.36, 1] });
+      }
+      break;
+    }
+    case "kinetic-word-reveal": {
+      const words = [...root.querySelectorAll('[data-dyn="word"]')];
+      if (words.length > 0) {
+        animate(words, { y: [22, 0], opacity: [0, 1] }, {
+          delay: stagger(0.055 * durScale),
+          duration: 0.42 * durScale,
+          ease: [0.22, 1, 0.36, 1]
+        });
+      }
+      break;
+    }
+    case "magnification-dock": {
+      const items = [...root.querySelectorAll('[data-dyn="dock-item"]')];
+      if (items.length > 0) {
+        animate(items, { scale: [1, 1.32, 1], y: [0, -7, 0] }, {
+          delay: stagger(0.055 * durScale),
+          duration: 0.52 * durScale,
+          ease: [0.22, 1, 0.36, 1]
+        });
+      }
+      break;
+    }
+    case "expanding-stack": {
+      const stack = root.querySelector('[data-dyn="stack"]');
+      if (stack) stack.click();
+      break;
+    }
+    case "rolling-counter": {
+      const btn = root.querySelector('[data-dyn="counter-btn"]');
+      if (btn) btn.click();
+      break;
+    }
+    case "morphing-command-pill": {
+      const toggle = root.querySelector('[data-dyn="pill-toggle"]');
+      if (toggle) toggle.click();
+      break;
+    }
+  }
+}

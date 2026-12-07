@@ -17,6 +17,8 @@ public sealed class CatalogService
     private IReadOnlyList<ColorPaletteRecord>? _palettes;
     private IReadOnlyList<InspirationLinkRecord>? _links;
 
+    public string? LastError { get; private set; }
+
     public CatalogService(SupabaseClientFactory clientFactory, ILogger<CatalogService> logger)
     {
         _clientFactory = clientFactory;
@@ -39,6 +41,7 @@ public sealed class CatalogService
             return _designs;
         }
 
+        LastError = null;
         try
         {
             var client = await _clientFactory.GetClientAsync();
@@ -51,7 +54,8 @@ public sealed class CatalogService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to load designs from Supabase.");
-            _designs ??= [];
+            LastError = "Unable to load data from Supabase. Please check your connection and try again.";
+            return _designs ?? [];
         }
 
         return _designs;
@@ -70,6 +74,7 @@ public sealed class CatalogService
             return _fonts;
         }
 
+        LastError = null;
         try
         {
             var client = await _clientFactory.GetClientAsync();
@@ -81,7 +86,8 @@ public sealed class CatalogService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to load fonts from Supabase.");
-            _fonts ??= [];
+            LastError = "Unable to load data from Supabase. Please check your connection and try again.";
+            return _fonts ?? [];
         }
 
         return _fonts;
@@ -94,6 +100,7 @@ public sealed class CatalogService
             return _animations;
         }
 
+        LastError = null;
         try
         {
             var client = await _clientFactory.GetClientAsync();
@@ -105,7 +112,8 @@ public sealed class CatalogService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to load animations from Supabase.");
-            _animations ??= [];
+            LastError = "Unable to load data from Supabase. Please check your connection and try again.";
+            return _animations ?? [];
         }
 
         return _animations;
@@ -118,6 +126,7 @@ public sealed class CatalogService
             return _palettes;
         }
 
+        LastError = null;
         try
         {
             var client = await _clientFactory.GetClientAsync();
@@ -129,7 +138,8 @@ public sealed class CatalogService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to load palettes from Supabase.");
-            _palettes ??= [];
+            LastError = "Unable to load data from Supabase. Please check your connection and try again.";
+            return _palettes ?? [];
         }
 
         return _palettes;
@@ -142,6 +152,7 @@ public sealed class CatalogService
             return _links;
         }
 
+        LastError = null;
         try
         {
             var client = await _clientFactory.GetClientAsync();
@@ -153,7 +164,8 @@ public sealed class CatalogService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Failed to load inspiration links from Supabase.");
-            _links ??= [];
+            LastError = "Unable to load data from Supabase. Please check your connection and try again.";
+            return _links ?? [];
         }
 
         return _links;

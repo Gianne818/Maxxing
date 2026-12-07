@@ -44,7 +44,28 @@ public sealed partial class EditorService
         RadiusPx = Math.Clamp(src.RadiusPx, 0, 28),
         ThemeMode = string.Equals(src.ThemeMode, "dark", StringComparison.OrdinalIgnoreCase) ? "dark" : "light",
         ImagePath = src.ImagePath,
-        ImageAlt = src.ImageAlt
+        ImageAlt = src.ImageAlt,
+        Blocks = src.Blocks
+            .Select(b => new EditorBlock
+            {
+                Id = string.IsNullOrWhiteSpace(b.Id) ? Guid.NewGuid().ToString("N")[..8] : b.Id,
+                Type = string.IsNullOrWhiteSpace(b.Type) ? "hero" : b.Type.Trim().ToLowerInvariant(),
+                Variant = string.IsNullOrWhiteSpace(b.Variant) ? "default" : b.Variant.Trim().ToLowerInvariant(),
+                Eyebrow = b.Eyebrow ?? string.Empty,
+                Heading = b.Heading ?? string.Empty,
+                Body = b.Body ?? string.Empty,
+                PrimaryCta = b.PrimaryCta ?? string.Empty,
+                SecondaryCta = b.SecondaryCta ?? string.Empty,
+                Items = (b.Items ?? [])
+                    .Select(it => new EditorBlockItem
+                    {
+                        Title = it.Title ?? string.Empty,
+                        Value = it.Value ?? string.Empty,
+                        Subtitle = it.Subtitle ?? string.Empty
+                    })
+                    .ToList()
+            })
+            .ToList()
     };
 
     public async Task<IReadOnlyList<SavedDesignRecord>> GetUserSavedDesignsAsync()
@@ -244,116 +265,236 @@ public sealed partial class EditorService
         sb.AppendLine("</head>");
         sb.AppendLine("<body>");
         sb.AppendLine("  <main class=\"stage\">");
-        sb.AppendLine($"    <header class=\"topbar\"><span><span class=\"dot\"></span>{brand}</span><span class=\"muted\">{WebUtility.HtmlEncode(c.HeadingFont)}</span></header>");
-        sb.AppendLine($"    <h1>{headline}</h1>");
-        if (!string.IsNullOrEmpty(subheadline))
+        if (c.Blocks.Count > 0)
         {
-            sb.AppendLine($"    <p class=\"sub\">{subheadline}</p>");
+            AppendComposedBlocksHtml(sb, c);
         }
-
-        switch (templateKey)
+        else
         {
-            case "analytics-ledger":
-                sb.AppendLine("    <section class=\"grid-3\">");
-                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Revenue</div><div class=\"num\">$48,920</div></div>");
-                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Payouts</div><div class=\"num\">1,420</div></div>");
-                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Retention</div><div class=\"num\">98.4%</div></div>");
-                sb.AppendLine("    </section>");
-                break;
+            sb.AppendLine($"    <header class=\"topbar\"><span><span class=\"dot\"></span>{brand}</span><span class=\"muted\">{WebUtility.HtmlEncode(c.HeadingFont)}</span></header>");
+            sb.AppendLine($"    <h1>{headline}</h1>");
+            if (!string.IsNullOrEmpty(subheadline))
+            {
+                sb.AppendLine($"    <p class=\"sub\">{subheadline}</p>");
+            }
 
-            case "tiered-pricing":
-                sb.AppendLine("    <section class=\"grid-3\">");
-                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Solo</div><div class=\"num\">$0</div></div>");
-                sb.AppendLine($"      <div class=\"card\" style=\"background: var(--ui-primary); color: var(--ui-bg);\"><div>Studio</div><div class=\"num\">$19</div><div style=\"margin-top:12px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div></div>");
-                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Agency</div><div class=\"num\">$49</div></div>");
-                sb.AppendLine("    </section>");
-                break;
+            switch (templateKey)
+            {
+                case "analytics-ledger":
+                    sb.AppendLine("    <section class=\"grid-3\">");
+                    sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Revenue</div><div class=\"num\">$48,920</div></div>");
+                    sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Payouts</div><div class=\"num\">1,420</div></div>");
+                    sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Retention</div><div class=\"num\">98.4%</div></div>");
+                    sb.AppendLine("    </section>");
+                    break;
 
-            case "mobile-wallet":
-                sb.AppendLine($"    <div class=\"card\" style=\"background: var(--ui-primary); color: var(--ui-bg);\"><div class=\"muted\" style=\"color: inherit; opacity: .78;\">Available balance</div><div class=\"num\">$12,480.50</div><div style=\"margin-top:14px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div></div>");
-                break;
+                case "tiered-pricing":
+                    sb.AppendLine("    <section class=\"grid-3\">");
+                    sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Solo</div><div class=\"num\">$0</div></div>");
+                    sb.AppendLine($"      <div class=\"card\" style=\"background: var(--ui-primary); color: var(--ui-bg);\"><div>Studio</div><div class=\"num\">$19</div><div style=\"margin-top:12px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div></div>");
+                    sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Agency</div><div class=\"num\">$49</div></div>");
+                    sb.AppendLine("    </section>");
+                    break;
 
-            case "kanban-sprint":
-                sb.AppendLine("    <section class=\"grid-3\">");
-                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">To do</div><p>Token audit &amp; type scale</p></div>");
-                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">In progress</div><p>Export flow QA</p></div>");
-                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Done</div><p>RLS security rules</p></div>");
-                sb.AppendLine("    </section>");
-                break;
+                case "mobile-wallet":
+                    sb.AppendLine($"    <div class=\"card\" style=\"background: var(--ui-primary); color: var(--ui-bg);\"><div class=\"muted\" style=\"color: inherit; opacity: .78;\">Available balance</div><div class=\"num\">$12,480.50</div><div style=\"margin-top:14px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div></div>");
+                    break;
 
-            case "changelog-feed":
-                sb.AppendLine("    <section class=\"grid-3\">");
-                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">FEAT</div><p>Container-aware card grids</p></div>");
-                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">PERF</div><p>Zero-runtime token switching</p></div>");
-                sb.AppendLine("    </section>");
-                break;
+                case "kanban-sprint":
+                    sb.AppendLine("    <section class=\"grid-3\">");
+                    sb.AppendLine("      <div class=\"card\"><div class=\"muted\">To do</div><p>Token audit &amp; type scale</p></div>");
+                    sb.AppendLine("      <div class=\"card\"><div class=\"muted\">In progress</div><p>Export flow QA</p></div>");
+                    sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Done</div><p>RLS security rules</p></div>");
+                    sb.AppendLine("    </section>");
+                    break;
 
-            case "bento-feature-grid":
-                sb.AppendLine("    <section class=\"grid-3\">");
-                sb.AppendLine($"      <div class=\"card\"><div class=\"muted\">SYSTEM</div><div class=\"num\">20 Plates</div><div style=\"margin-top:12px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div></div>");
-                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Fonts</div><div class=\"num\">28</div></div>");
-                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">WCAG</div><div class=\"num\">AAA</div></div>");
-                sb.AppendLine("    </section>");
-                break;
+                case "changelog-feed":
+                    sb.AppendLine("    <section class=\"grid-3\">");
+                    sb.AppendLine("      <div class=\"card\"><div class=\"muted\">FEAT</div><p>Container-aware card grids</p></div>");
+                    sb.AppendLine("      <div class=\"card\"><div class=\"muted\">PERF</div><p>Zero-runtime token switching</p></div>");
+                    sb.AppendLine("    </section>");
+                    break;
 
-            case "settings-billing":
-                sb.AppendLine("    <div class=\"card\"><div class=\"muted\">Monthly export quota</div><div class=\"num\">32 / 100 GB</div></div>");
-                sb.AppendLine($"    <div class=\"actions\" style=\"margin-top:18px;\"><a class=\"btn-main\" href=\"#\">{primaryCta}</a><a class=\"btn-alt\" href=\"#\">{secondaryCta}</a></div>");
-                break;
+                case "bento-feature-grid":
+                    sb.AppendLine("    <section class=\"grid-3\">");
+                    sb.AppendLine($"      <div class=\"card\"><div class=\"muted\">SYSTEM</div><div class=\"num\">20 Plates</div><div style=\"margin-top:12px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div></div>");
+                    sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Fonts</div><div class=\"num\">28</div></div>");
+                    sb.AppendLine("      <div class=\"card\"><div class=\"muted\">WCAG</div><div class=\"num\">AAA</div></div>");
+                    sb.AppendLine("    </section>");
+                    break;
 
-            case "brutalist-event":
-                sb.AppendLine($"    <div class=\"card\" style=\"border: 2px solid var(--ui-primary); box-shadow: 4px 4px 0 var(--ui-primary);\"><div class=\"muted\">NOV 29 · ADMIT ONE #048</div><div style=\"margin-top:14px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div></div>");
-                break;
+                case "settings-billing":
+                    sb.AppendLine("    <div class=\"card\"><div class=\"muted\">Monthly export quota</div><div class=\"num\">32 / 100 GB</div></div>");
+                    sb.AppendLine($"    <div class=\"actions\" style=\"margin-top:18px;\"><a class=\"btn-main\" href=\"#\">{primaryCta}</a><a class=\"btn-alt\" href=\"#\">{secondaryCta}</a></div>");
+                    break;
 
-            case "terminal-cli":
-                sb.AppendLine("    <pre class=\"card\" style=\"font-family: ui-monospace, monospace; overflow-x: auto;\"><code>$ npx maxxing init\n&#x2713; Ready in 140ms</code></pre>");
-                break;
+                case "brutalist-event":
+                    sb.AppendLine($"    <div class=\"card\" style=\"border: 2px solid var(--ui-primary); box-shadow: 4px 4px 0 var(--ui-primary);\"><div class=\"muted\">NOV 29 · ADMIT ONE #048</div><div style=\"margin-top:14px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div></div>");
+                    break;
 
-            case "calendar-scheduler":
-                sb.AppendLine("    <section class=\"grid-3\">");
-                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Tue 17</div><div class=\"num\">10:00</div></div>");
-                sb.AppendLine($"      <div class=\"card\" style=\"background: var(--ui-primary); color: var(--ui-bg);\"><div>Tue 17</div><div class=\"num\">11:30</div></div>");
-                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Tue 17</div><div class=\"num\">14:00</div></div>");
-                sb.AppendLine("    </section>");
-                break;
+                case "terminal-cli":
+                    sb.AppendLine("    <pre class=\"card\" style=\"font-family: ui-monospace, monospace; overflow-x: auto;\"><code>$ npx maxxing init\n&#x2713; Ready in 140ms</code></pre>");
+                    break;
 
-            case "crm-data-table":
-                sb.AppendLine("    <section class=\"grid-3\">");
-                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Northwind</div><div class=\"num\">$8,400</div></div>");
-                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Atelier Co</div><div class=\"num\">$4,200</div></div>");
-                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Relay Labs</div><div class=\"num\">$12,900</div></div>");
-                sb.AppendLine("    </section>");
-                break;
+                case "calendar-scheduler":
+                    sb.AppendLine("    <section class=\"grid-3\">");
+                    sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Tue 17</div><div class=\"num\">10:00</div></div>");
+                    sb.AppendLine($"      <div class=\"card\" style=\"background: var(--ui-primary); color: var(--ui-bg);\"><div>Tue 17</div><div class=\"num\">11:30</div></div>");
+                    sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Tue 17</div><div class=\"num\">14:00</div></div>");
+                    sb.AppendLine("    </section>");
+                    break;
 
-            case "mobile-weather":
-                sb.AppendLine("    <div class=\"card\"><div class=\"muted\">H: 21° · L: 13°</div><div class=\"num\">18°C</div></div>");
-                break;
+                case "crm-data-table":
+                    sb.AppendLine("    <section class=\"grid-3\">");
+                    sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Northwind</div><div class=\"num\">$8,400</div></div>");
+                    sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Atelier Co</div><div class=\"num\">$4,200</div></div>");
+                    sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Relay Labs</div><div class=\"num\">$12,900</div></div>");
+                    sb.AppendLine("    </section>");
+                    break;
 
-            case "mobile-recipe-step":
-                sb.AppendLine("    <div class=\"card\"><div class=\"muted\">STEP 02 / 05</div><div class=\"num\">08:30</div></div>");
-                sb.AppendLine($"    <div class=\"actions\" style=\"margin-top:18px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div>");
-                break;
+                case "mobile-weather":
+                    sb.AppendLine("    <div class=\"card\"><div class=\"muted\">H: 21° · L: 13°</div><div class=\"num\">18°C</div></div>");
+                    break;
 
-            case "mobile-fitness":
-                sb.AppendLine("    <section class=\"grid-3\">");
-                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Readiness</div><div class=\"num\">92%</div></div>");
-                sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Distance</div><div class=\"num\">42.5 km</div></div>");
-                sb.AppendLine("    </section>");
-                sb.AppendLine($"    <div class=\"actions\" style=\"margin-top:18px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div>");
-                break;
+                case "mobile-recipe-step":
+                    sb.AppendLine("    <div class=\"card\"><div class=\"muted\">STEP 02 / 05</div><div class=\"num\">08:30</div></div>");
+                    sb.AppendLine($"    <div class=\"actions\" style=\"margin-top:18px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div>");
+                    break;
 
-            default:
-                sb.AppendLine("    <div class=\"actions\">");
-                sb.AppendLine($"      <a class=\"btn-main\" href=\"#\">{primaryCta}</a>");
-                sb.AppendLine($"      <a class=\"btn-alt\" href=\"#\">{secondaryCta}</a>");
-                sb.AppendLine("    </div>");
-                break;
+                case "mobile-fitness":
+                    sb.AppendLine("    <section class=\"grid-3\">");
+                    sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Readiness</div><div class=\"num\">92%</div></div>");
+                    sb.AppendLine("      <div class=\"card\"><div class=\"muted\">Distance</div><div class=\"num\">42.5 km</div></div>");
+                    sb.AppendLine("    </section>");
+                    sb.AppendLine($"    <div class=\"actions\" style=\"margin-top:18px;\"><a class=\"btn-accent\" href=\"#\">{primaryCta}</a></div>");
+                    break;
+
+                default:
+                    sb.AppendLine("    <div class=\"actions\">");
+                    sb.AppendLine($"      <a class=\"btn-main\" href=\"#\">{primaryCta}</a>");
+                    sb.AppendLine($"      <a class=\"btn-alt\" href=\"#\">{secondaryCta}</a>");
+                    sb.AppendLine("    </div>");
+                    break;
+            }
         }
 
         sb.AppendLine("  </main>");
         sb.AppendLine("</body>");
         sb.AppendLine("</html>");
         return sb.ToString();
+    }
+
+    private static void AppendComposedBlocksHtml(StringBuilder sb, DesignConfig c)
+    {
+        foreach (var block in c.Blocks)
+        {
+            var heading = WebUtility.HtmlEncode(block.Heading);
+            var eyebrow = WebUtility.HtmlEncode(block.Eyebrow);
+            var body = WebUtility.HtmlEncode(block.Body);
+            var cta1 = WebUtility.HtmlEncode(block.PrimaryCta);
+            var cta2 = WebUtility.HtmlEncode(block.SecondaryCta);
+
+            switch (block.Type)
+            {
+                case "navbar":
+                    sb.AppendLine("    <header class=\"topbar\">");
+                    sb.AppendLine($"      <span><span class=\"dot\"></span>{heading}</span>");
+                    sb.Append("      <nav style=\"display:flex;gap:14px;align-items:center;\">");
+                    foreach (var it in block.Items)
+                    {
+                        sb.Append($"<a class=\"muted\" style=\"text-decoration:none;\" href=\"#\">{WebUtility.HtmlEncode(it.Title)}</a>");
+                    }
+                    if (!string.IsNullOrWhiteSpace(block.PrimaryCta))
+                    {
+                        sb.Append($"<a class=\"btn-main\" style=\"padding:7px 14px;\" href=\"#\">{cta1}</a>");
+                    }
+                    sb.AppendLine("</nav>");
+                    sb.AppendLine("    </header>");
+                    break;
+
+                case "hero":
+                    sb.AppendLine($"    <section style=\"padding: 20px 0; text-align: {(block.Variant == "centered" ? "center" : "left")};\">");
+                    if (!string.IsNullOrWhiteSpace(block.Eyebrow))
+                    {
+                        sb.AppendLine($"      <p style=\"color: var(--ui-accent); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em;\">{eyebrow}</p>");
+                    }
+                    sb.AppendLine($"      <h1>{heading}</h1>");
+                    if (!string.IsNullOrWhiteSpace(block.Body))
+                    {
+                        sb.AppendLine($"      <p class=\"sub\" style=\"{(block.Variant == "centered" ? "margin-left:auto;margin-right:auto;" : string.Empty)}\">{body}</p>");
+                    }
+                    sb.AppendLine($"      <div class=\"actions\" style=\"justify-content: {(block.Variant == "centered" ? "center" : "flex-start")};\">");
+                    if (!string.IsNullOrWhiteSpace(block.PrimaryCta))
+                    {
+                        sb.AppendLine($"        <a class=\"btn-main\" href=\"#\">{cta1}</a>");
+                    }
+                    if (!string.IsNullOrWhiteSpace(block.SecondaryCta))
+                    {
+                        sb.AppendLine($"        <a class=\"btn-alt\" href=\"#\">{cta2}</a>");
+                    }
+                    sb.AppendLine("      </div>");
+                    sb.AppendLine("    </section>");
+                    break;
+
+                case "cta":
+                    var accentBg = block.Variant == "accent";
+                    sb.AppendLine($"    <section class=\"card\" style=\"margin-top: 22px; background: {(accentBg ? "var(--ui-primary)" : "var(--ui-surface)")}; color: {(accentBg ? "var(--ui-bg)" : "var(--ui-text)")}; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:16px;\">");
+                    sb.AppendLine("      <div>");
+                    if (!string.IsNullOrWhiteSpace(block.Eyebrow))
+                    {
+                        sb.AppendLine($"        <div style=\"color: var(--ui-accent); font-size: 12px; font-weight: 700; text-transform: uppercase;\">{eyebrow}</div>");
+                    }
+                    sb.AppendLine($"        <h2 style=\"margin:4px 0 6px; font-family: var(--ui-font-display);\">{heading}</h2>");
+                    if (!string.IsNullOrWhiteSpace(block.Body))
+                    {
+                        sb.AppendLine($"        <p style=\"margin:0; opacity:.85;\">{body}</p>");
+                    }
+                    sb.AppendLine("      </div>");
+                    if (!string.IsNullOrWhiteSpace(block.PrimaryCta))
+                    {
+                        sb.AppendLine($"      <a class=\"btn-accent\" href=\"#\">{cta1}</a>");
+                    }
+                    sb.AppendLine("    </section>");
+                    break;
+
+                case "footer":
+                    sb.AppendLine("    <footer class=\"topbar\" style=\"margin-top: 28px; padding-top: 16px; border-top: 1px solid rgba(127,127,127,0.18); border-bottom: 0;\">");
+                    sb.AppendLine($"      <span><strong>{heading}</strong> <span class=\"muted\">{body}</span></span>");
+                    sb.Append("      <span style=\"display:flex;gap:12px;\">");
+                    foreach (var it in block.Items)
+                    {
+                        sb.Append($"<a class=\"muted\" style=\"text-decoration:none;\" href=\"#\">{WebUtility.HtmlEncode(it.Title)}</a>");
+                    }
+                    sb.AppendLine("</span>");
+                    sb.AppendLine("    </footer>");
+                    break;
+
+                default:
+                    sb.AppendLine("    <section style=\"margin-top: 22px;\">");
+                    if (!string.IsNullOrWhiteSpace(block.Heading))
+                    {
+                        sb.AppendLine($"      <h2 style=\"font-family: var(--ui-font-display); margin: 0 0 12px;\">{heading}</h2>");
+                    }
+                    sb.AppendLine("      <div class=\"grid-3\">");
+                    foreach (var it in block.Items)
+                    {
+                        sb.AppendLine("        <div class=\"card\">");
+                        sb.AppendLine($"          <div class=\"muted\">{WebUtility.HtmlEncode(it.Title)}</div>");
+                        if (!string.IsNullOrWhiteSpace(it.Value))
+                        {
+                            sb.AppendLine($"          <div class=\"num\">{WebUtility.HtmlEncode(it.Value)}</div>");
+                        }
+                        if (!string.IsNullOrWhiteSpace(it.Subtitle))
+                        {
+                            sb.AppendLine($"          <p class=\"muted\" style=\"margin-top:6px;\">{WebUtility.HtmlEncode(it.Subtitle)}</p>");
+                        }
+                        sb.AppendLine("        </div>");
+                    }
+                    sb.AppendLine("      </div>");
+                    sb.AppendLine("    </section>");
+                    break;
+            }
+        }
     }
 
     [GeneratedRegex("^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")]

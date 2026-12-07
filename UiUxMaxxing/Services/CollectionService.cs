@@ -6,7 +6,7 @@ namespace UiUxMaxxing.Services;
 /// <summary>
 /// Scoped service managing per-user Favorites, custom collections, and item memberships in Supabase.
 /// </summary>
-public sealed class CollectionService
+public sealed class CollectionService : IDisposable
 {
     private readonly SupabaseClientFactory _clientFactory;
     private readonly SupabaseSessionService _session;
@@ -388,5 +388,10 @@ public sealed class CollectionService
 
         InvalidateCache();
         CollectionsChanged?.Invoke();
+    }
+
+    public void Dispose()
+    {
+        _session.SessionChanged -= HandleSessionChanged;
     }
 }

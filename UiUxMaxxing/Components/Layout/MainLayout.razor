@@ -1,22 +1,74 @@
 @inherits LayoutComponentBase
 @inject SupabaseAuthStateProvider AuthStateProvider
+@inject SupabaseSessionService Session
+@inject NavigationManager Nav
+@implements IDisposable
 
-<div class="app-root">
-    <TopNav />
-    <main id="main-content">
-        @Body
-    </main>
-    <AuthDialog />
-    <CollectionPickerDialog />
-    <ToastHost />
+@if (UseWorkspaceShell)
+{
+    <div class="app-root workspace-shell">
+        <AppSidebar />
+        <main id="main-content" class="workspace-main">
+            @Body
+        </main>
+        <AuthDialog />
+        <CollectionPickerDialog />
+        <ToastHost />
+    </div>
+}
+else
+{
+    <div class="app-root">
+        <TopNav />
+        <main id="main-content">
+            @Body
+        </main>
+        <AuthDialog />
+        <CollectionPickerDialog />
+        <ToastHost />
+    </div>
+}
+
+<div id="blazor-error-ui" data-nosnippet role="alert">
+    <span>An unhandled error has occurred.</span>
+    <a href="" class="reload">Reload</a>
+    <button type="button" class="dismiss" aria-label="Dismiss error">&#10005;</button>
 </div>
 
 @code {
+    private bool IsLandingRoute
+    {
+        get
+        {
+            var rel = Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/');
+            return string.IsNullOrEmpty(rel);
+        }
+    }
+
+    private bool UseWorkspaceShell => Session.IsAuthenticated && !IsLandingRoute;
+
+    protected override void OnInitialized()
+    {
+        Session.SessionChanged += HandleStateChanged;
+        Nav.LocationChanged += HandleLocationChanged;
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (firstRender)
         {
             await AuthStateProvider.InitializeAsync();
         }
+    }
+
+    private void HandleStateChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private void HandleLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+        => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Session.SessionChanged -= HandleStateChanged;
+        Nav.LocationChanged -= HandleLocationChanged;
     }
 }

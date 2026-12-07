@@ -47,7 +47,21 @@
 
     @if (_loading)
     {
-        <div class="empty-state"><p>Loading curated references...</p></div>
+        <p role="status" class="sr-only">Loading curated references...</p>
+        <div class="cat-grid cat-grid--two">
+            @for (var i = 0; i < 6; i++)
+            {
+                <div class="cat-skeleton" aria-hidden="true"></div>
+            }
+        </div>
+    }
+    else if (!string.IsNullOrWhiteSpace(_loadError) && _links.Count == 0)
+    {
+        <div class="empty-state" role="alert">
+            <h2 style="font-size: var(--step-lead);">Could not load references</h2>
+            <p style="color: var(--muted);">@_loadError</p>
+            <button type="button" class="btn-primary" @onclick="() => LoadAsync(forceRefresh: true)">Retry</button>
+        </div>
     }
     else if (FilteredLinks.Count == 0)
     {
@@ -103,6 +117,7 @@
     private readonly ResourceFilterCriteria _filters = new();
     private IReadOnlyList<InspirationLinkRecord> _links = [];
     private bool _loading = true;
+    private string? _loadError;
 
     private ElementReference _rootRef;
     private IJSObjectReference? _module;
@@ -117,7 +132,15 @@
 
     protected override async Task OnInitializedAsync()
     {
-        _links = await Catalog.GetInspirationLinksAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync(bool forceRefresh = false)
+    {
+        _loading = true;
+        _loadError = null;
+        _links = await Catalog.GetInspirationLinksAsync(forceRefresh);
+        _loadError = Catalog.LastError;
         _loading = false;
     }
 

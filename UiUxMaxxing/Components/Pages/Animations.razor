@@ -13,7 +13,29 @@
                 Interactive web and mobile UI motion samples powered by calibrated spring physics and GPU-composited transforms.
             </p>
         </div>
-        <span class="catalog-count">@FilteredAnimations.Count of @_animations.Count samples</span>
+        <span class="catalog-count">
+            @(_activeMode == "dynamic"
+                ? $"{FilteredDynamicMotions.Count} of {DynamicMotionCatalog.All.Count} interactive"
+                : $"{FilteredAnimations.Count} of {_animations.Count} samples")
+        </span>
+    </div>
+
+    <div class="anim-mode-tabs" role="tablist" aria-label="Animation collection mode">
+        <button type="button"
+                role="tab"
+                class="filter-pill @(_activeMode == "core" ? "is-active" : string.Empty)"
+                aria-selected="@(_activeMode == "core" ? "true" : "false")"
+                @onclick='() => SwitchMode("core")'>
+            Core Motion (@_animations.Count)
+        </button>
+        <button type="button"
+                role="tab"
+                class="filter-pill filter-pill--accent @(_activeMode == "dynamic" ? "is-active" : string.Empty)"
+                aria-selected="@(_activeMode == "dynamic" ? "true" : "false")"
+                @onclick='() => SwitchMode("dynamic")'>
+            <Icon Name="sparkles" Size="14" />
+            <span>Dynamic Motion (@DynamicMotionCatalog.All.Count)</span>
+        </button>
     </div>
 
     <div class="catalog-toolbar">
@@ -53,9 +75,42 @@
         </div>
     </div>
 
-    @if (_loading)
+    @if (_activeMode == "dynamic")
     {
-        <div class="empty-state"><p>Loading motion library...</p></div>
+        @if (FilteredDynamicMotions.Count == 0)
+        {
+            <div class="empty-state">
+                <h2 style="font-size: var(--step-lead);">No matching dynamic specimens</h2>
+                <button type="button" class="btn-primary" @onclick='() => { _filters.Platform = "all"; _filters.Category = "all"; _filters.SearchQuery = string.Empty; }'>Reset filters</button>
+            </div>
+        }
+        else
+        {
+            <div class="cat-grid">
+                @foreach (var spec in FilteredDynamicMotions)
+                {
+                    <DynamicMotionCard @key="spec.Slug" Item="spec" Speed="_speed" />
+                }
+            </div>
+        }
+    }
+    else if (_loading)
+    {
+        <p role="status" class="sr-only">Loading motion library...</p>
+        <div class="cat-grid">
+            @for (var i = 0; i < 6; i++)
+            {
+                <div class="cat-skeleton" aria-hidden="true"></div>
+            }
+        </div>
+    }
+    else if (!string.IsNullOrWhiteSpace(_loadError) && _animations.Count == 0)
+    {
+        <div class="empty-state" role="alert">
+            <h2 style="font-size: var(--step-lead);">Could not load animations</h2>
+            <p style="color: var(--muted);">@_loadError</p>
+            <button type="button" class="btn-primary" @onclick="() => LoadAsync(forceRefresh: true)">Retry</button>
+        </div>
     }
     else if (FilteredAnimations.Count == 0)
     {
@@ -78,23 +133,55 @@
 @code {
     private readonly AnimationFilterCriteria _filters = new();
     private IReadOnlyList<AnimationRecord> _animations = [];
+    private string _activeMode = "core";
     private double _speed = 1.0;
     private bool _loading = true;
+    private string? _loadError;
 
     private ElementReference _rootRef;
     private IJSObjectReference? _module;
 
     private IReadOnlyList<AnimationRecord> FilteredAnimations => AnimationFilterCriteria.Apply(_animations, _filters);
 
-    private IEnumerable<string> Categories => _animations
-        .Select(a => a.Category)
-        .Where(c => !string.IsNullOrWhiteSpace(c))
-        .Distinct(StringComparer.OrdinalIgnoreCase)
-        .OrderBy(c => c, StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyList<DynamicMotionSpecimen> FilteredDynamicMotions => DynamicMotionCatalog.All
+        .Where(spec =>
+            (_filters.Platform == "all" || string.Equals(spec.Platform, _filters.Platform, StringComparison.OrdinalIgnoreCase))
+            && (_filters.Category == "all" || string.Equals(spec.Category, _filters.Category, StringComparison.OrdinalIgnoreCase))
+            && (string.IsNullOrWhiteSpace(_filters.SearchQuery)
+                || spec.Title.Contains(_filters.SearchQuery, StringComparison.OrdinalIgnoreCase)
+                || spec.Description.Contains(_filters.SearchQuery, StringComparison.OrdinalIgnoreCase)
+                || spec.Category.Contains(_filters.SearchQuery, StringComparison.OrdinalIgnoreCase)
+                || spec.TriggerType.Contains(_filters.SearchQuery, StringComparison.OrdinalIgnoreCase)))
+        .ToList();
+
+    private IEnumerable<string> Categories => _activeMode == "dynamic"
+        ? DynamicMotionCatalog.All
+            .Select(s => s.Category)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c, StringComparer.OrdinalIgnoreCase)
+        : _animations
+            .Select(a => a.Category)
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c, StringComparer.OrdinalIgnoreCase);
+
+    private void SwitchMode(string mode)
+    {
+        _activeMode = mode;
+        _filters.Category = "all";
+    }
 
     protected override async Task OnInitializedAsync()
     {
-        _animations = await Catalog.GetAnimationsAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync(bool forceRefresh = false)
+    {
+        _loading = true;
+        _loadError = null;
+        _animations = await Catalog.GetAnimationsAsync(forceRefresh);
+        _loadError = Catalog.LastError;
         _loading = false;
     }
 

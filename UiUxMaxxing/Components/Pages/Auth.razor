@@ -117,10 +117,8 @@
 
     private void HandleAuthenticatedAsync()
     {
-        if (IsSafeLocalUrl(ReturnUrl))
-        {
-            Nav.NavigateTo(ReturnUrl!);
-        }
+        var target = IsSafeLocalUrl(ReturnUrl) ? ReturnUrl! : "/dashboard";
+        Nav.NavigateTo(target);
     }
 
     private async Task SignOutAsync()
